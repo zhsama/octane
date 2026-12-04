@@ -1145,7 +1145,7 @@ import { useEffect, useState } from 'octane';
 
 export function Counter({ title, observe }) @{
 	const [count, setCount] = useState(0);
-	useEffect(() => observe(count), [count]);
+	useEffect(() => observe(count));
 	<div>
 		<h2>{title as string}</h2>
 		@{
@@ -1169,7 +1169,7 @@ export function Counter({ title, observe }) @{
 		<h2>{title as string}</h2>
 		@{
 			const [count, setCount] = useState(0);
-			useEffect(() => observe(count), [count]);
+			useEffect(() => observe(count));
 			const onClick = () => setCount(count + 1);
 			<button {onClick}>{count as string}</button>
 		}
