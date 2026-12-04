@@ -150,14 +150,11 @@ both labels as a bot, which does.
 
 ## Draft and readiness gates
 
-Open every PR as a draft. Nothing has run against the pushed diff yet, and the
-draft state is what says so. A request to create a PR through completion
-authorizes the agent to mark it ready after every non-CI gate below and all
-relevant local validation pass, unless the user explicitly asks to leave it as
-a draft. The required-check gate has this bootstrap exception: when Actions has
-produced no required checks for the current head because the PR is still a
-draft, the first transition to ready is allowed after every non-CI gate passes.
-That transition starts CI; it is not evidence that CI passed.
+Open every PR as a draft. On an open draft, the required `lint` and `typecheck`
+reporters can both turn green when their underlying jobs are skipped. A request
+to create a PR through completion authorizes marking it ready once every non-CI
+gate below and relevant local validation pass, unless the user asks to keep the
+draft. The `ready_for_review` event starts the CI run that validates the diff.
 
 - every required and relevant CI check is terminal and successful;
 - every actionable review comment and review thread is resolved on the current head;
@@ -170,7 +167,7 @@ That transition starts CI; it is not evidence that CI passed.
 
 These are independent gates. Green checks do not prove that review feedback is
 resolved, and resolved feedback does not prove that the branch still merges.
-After the bootstrap transition, keep the PR ready while required checks run. Do
+After marking the PR ready, keep it ready while required checks run. Do
 not describe the work as done, complete, fully ready, or merge-ready until every
 required and relevant CI check for the current pushed head is terminal and
 successful; if a check fails, address it, push the fix, and restart the gates.
@@ -180,11 +177,11 @@ published branch, rerun sync and validation, push, and start the gates again.
 
 Monitor required and relevant CI checks after the PR is ready and continue
 through failures until the current pushed head is green. Use bounded polling
-intervals so status updates can still be shared. Repository CI intentionally
-skips every job while the pull request is a draft and starts on the
-`ready_for_review` event, so a draft-only skipped result is not green. Cursor
-Bugbot still reviews every pull request, including drafts, outside Actions;
-Vercel may also report separately.
+intervals so status updates can still be shared. After marking the PR ready,
+open the new CI run for the current head. Both runs can show `pull_request`
+and the same SHA. In the ready run, the `classify changeset release` job
+executes and selects the checks for the diff. Later pushes start a new run for
+the new head. Cursor Bugbot and Vercel may report separately.
 
 ## Declare provenance in the PR body
 
