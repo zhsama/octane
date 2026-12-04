@@ -59,9 +59,9 @@ Octane looks like React but differs deliberately. Check
   may sit behind a condition or after an early return; skipped, it keeps its
   state. A slot-keyed hook in a plain JS loop is a compile error: use the keyed
   `@for` directive or a child component. `use()` and `useContext` are exempt.
-- An omitted dependency array is inferred by the compiler, not a bug. An explicit
-  array keeps React's exact behavior and is never rewritten; `null` means "run
-  every render".
+- Omit hook dependencies for compiler inference. In default mode, explicit lists
+  control reruns and `null` means every render. Strong effects and imperative
+  handles require inferred or provably equivalent dependencies.
 - `useState` and `useReducer` return three members: `[state, update, getState]`.
 - Events are native and delegated. There is no synthetic `onChange`: `onInput`
   is the per-keystroke handler and native `change` fires on blur. Do not add a

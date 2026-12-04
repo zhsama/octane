@@ -74,13 +74,14 @@ treated as a renderable (component, element, coerced primitive).
 
 ## Hooks
 
-The hook API matches React, and there are no rules of hooks: a hook may sit
-behind a condition or after an early return, because identity comes from the
-call site, not call order. The one exception is a plain JS loop — a slot-keyed
-hook there is a compile error (every iteration would share one call-site slot);
-use the keyed `@for` directive or extract a child component. Dependency arrays
-may be omitted: the compiler infers them from lexical captures (explicit arrays
-keep React's exact behavior; `null` means every render).
+A slot-keyed hook can sit behind a condition or after an early return because
+its identity comes from the call site. A plain JS loop would share one slot
+across iterations. Use keyed `@for` or extract a child component for those
+hooks. `use()` and `useContext` work in ordinary loops. Omit dependency
+arrays for compiler inference. In default mode, an explicit array controls
+reruns and `null` means every render. Strong effects and imperative handles
+accept only provably equivalent explicit lists. `useMemo` and `useCallback`
+retain manual dependency control.
 
 ```tsx
 export function Panel(props) @{

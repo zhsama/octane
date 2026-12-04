@@ -51,19 +51,18 @@ to the output. Mix both dialects in one app and import across the boundary.
 adds syntax highlighting, diagnostics, navigation, and completions for `.tsrx`
 files.
 
-**Write the closure, not its dependency list.** Omit the array from `useEffect`,
-`useMemo`, `useCallback`, and friends, and the compiler derives it from what the
-closure actually captures, including stable setters, dispatchers, refs, and state
-getters. This is the no-bookkeeping DX people associate with signal frameworks,
-without leaving the hooks model. Explicit arrays still mean exactly what they
-mean in React.
+**Inferred hook dependencies.** Omit the array from `useEffect`,
+`useMemo`, `useCallback`, and related hooks to track the changing values the
+closure captures. The compiler omits stable setters, dispatchers, refs, and
+state getters. In default mode an explicit array controls reruns. In Strong
+mode, effects and imperative handles accept an explicit list when the compiler
+can prove it matches the inferred dependencies.
 
-**No rules of hooks.** Hooks are tracked by call site, not call order, so a hook
-can live inside an `if` or after an early return, and keeps its state across
-renders that skip it. The one rule left is enforced
-for you: a hook in a plain JS loop is a compile error, because every iteration
-would share a single call-site slot. Use the keyed `@for` directive instead,
-where each item gets its own hook state.
+**Conditional hooks.** A slot-keyed hook can live inside an `if` or after an
+early return and keeps its state across renders that skip it. A plain JS loop
+would reuse the same slot on every iteration, so use a keyed `@for` when each
+item needs its own hook state. `use()` and `useContext` also work in ordinary
+loops.
 
 **The platform, not a reimplementation of it.** Real delegated DOM events,
 controlled form components on native events (React's `value`/`checked` semantics,

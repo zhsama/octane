@@ -75,8 +75,11 @@ transparent wrappers also work. Wrapper calls in plain `.ts`/`.js` and imported,
 method-style, or non-transparent wrappers need an explicit list; their internal calls
 to built-in hooks can still infer dependencies.
 
-An explicit array keeps its exact React meaning. Pass `null` when you intentionally
-want the effect or computation to run after every render.
+In default mode an explicit array controls reruns, and `null` requests a rerun
+on every render. In Strong mode, omit dependencies on effects and imperative
+handles. A provably equivalent array gives a hint, while a conflicting list or
+`null` produces a compiler error. `useMemo` and `useCallback` retain manual
+dependency control. See [Strong mode](/docs/strong-mode).
 
 `useState` and `useReducer` also offer an optional third tuple item: a stable function
 that reads the latest scheduled state. It replaces the ref often used after an

@@ -65,7 +65,8 @@ respectively.
 ## Compiler-inferred hook dependencies
 
 Dependency arrays are optional for `useEffect`, `useLayoutEffect`,
-`useInsertionEffect`, `useMemo`, `useCallback`, and `useImperativeHandle`:
+`useInsertionEffect`, `useMemo`, `useCallback`, and `useImperativeHandle`.
+These examples use the default compiler mode.
 
 ```tsx
 import { save } from './api';
@@ -79,10 +80,15 @@ useEffect(makeEffect()); // Compile error: pass an array or null
 ```
 
 Omitting the argument asks the compiler to derive it from the callback's lexical
-captures. An explicit array is authoritative and keeps React's exact behavior;
-`null` opts out of tracking. Opaque callback creation such as
-`useEffect(makeEffect())` needs an explicit array or `null`, because evaluating
-it again to discover dependencies would change program behavior.
+captures. In default mode an explicit array controls reruns, and `null` opts
+out of tracking. An opaque callback such as `useEffect(makeEffect())` needs an
+explicit array or `null` in that mode because evaluating it again to discover
+dependencies would change program behavior.
+
+In Strong mode, omit dependencies on effects and imperative handles. A provably
+equivalent explicit list produces a redundancy hint. A conflicting list or
+`null` produces a compiler error. `useMemo` and `useCallback` retain manual
+dependency control in Strong mode. See [Strong compiler checks](strong-compiler-checks.md).
 
 ### Direct built-in hook calls
 

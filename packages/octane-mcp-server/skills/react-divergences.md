@@ -22,9 +22,9 @@ results (state setters/dispatchers, refs, state getters, `useEffectEvent`
 results). Locally declared custom hooks in full-compiled `.tsrx`/`.tsx` modules
 also qualify when they transparently forward a callback and final dependency
 parameter to one of those hooks; plain `.ts`/`.js`, imported/method, or
-transforming wrappers require an explicit list. Explicit arrays keep React's
-exact behavior and are never rewritten; `null` explicitly means run or
-recompute after every render.
+transforming wrappers require an explicit list. In default mode an explicit
+array controls reruns, and `null` requests a rerun on every render. See the
+Strong mode rules below for effects and imperative handles.
 
 ## State hooks expose a current-state getter
 
@@ -35,7 +35,7 @@ Ordinary two-item destructures keep the allocation-free React shape.
 ## Strong mode reads render snapshots
 
 Strong modules use inferred dependencies and automatic memoization: omit effect
-dependency arguments. For effects, equivalent explicit arrays are hints;
+dependency arguments. For effects and imperative handles, equivalent explicit arrays are hints;
 conflicting arrays and `null` are errors. `useMemo` and `useCallback` allow
 explicit dependency control; omitted dependencies are inferred and `null` runs
 every render. Avoid chains of effects linked by
