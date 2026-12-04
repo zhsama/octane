@@ -277,25 +277,22 @@ the computed release plan.
   falls back to the `feat/…`, `fix/…`, or other type-prefixed head branch when
   the title does not declare one. `bug` and `enhancement` belong to issues.
 
-CI intentionally runs nothing while a pull request is a draft and starts on the
-`ready_for_review` event. From there it runs the sharded test suite on Node 24,
-`typecheck`, the lint job with all the generated-file checks, the heavy
-integration lanes, the example browser journeys, and the website integration
-suite. Documentation-only changes take a lighter path.
+On an open draft, the required `lint` and `typecheck` status reporters can pass
+while their underlying jobs are skipped. The `ready_for_review` event starts a
+new run whose `classify changeset release` job selects validation for the diff.
+A full run includes sharded tests on Node 24, typechecking, lint and generated-file
+checks, heavy integrations, example browser journeys, and website integration
+tests. Documentation-only changes can take a lighter path on a tested base.
 
-Green checks are necessary but not sufficient readiness evidence. Before a PR
-leaves draft, separately confirm that all actionable review threads are
-resolved on the current head, the head contains the live base branch, and GitHub
-reports the PR mergeable without conflicts or a branch-currency blocker. Repeat
-those checks after the final push; a review fix or a moving base can invalidate
-an earlier clean result. Agents leave drafts alone unless explicitly authorized
-to mark one ready, and that authorization never authorizes merging.
+Before marking a PR ready, run relevant local validation, resolve actionable
+review threads on the current head, and confirm the head contains the live base
+and GitHub reports it mergeable without conflicts. Recheck after the final push.
+An agent asked to take a PR through completion may mark it ready once those
+checks pass, unless asked to keep it in draft. Merging requires separate
+authorization.
 
-Because Actions starts on `ready_for_review`, the initial authorized transition
-is the bootstrap that creates the required checks. It may happen only after the
-non-CI gates above and relevant local validation pass. Keep the PR ready while
-CI runs, but do not call it fully ready or merge-ready until every required
-check is terminal and successful.
+Keep the PR ready while CI runs. Verify every required and relevant check
+succeeds on the current head before reporting the PR as merge-ready.
 
 ### Bundle size
 
@@ -331,8 +328,7 @@ works identically from a fork and needs nothing from a maintainer. The same
 workflow converts the pull request back to draft if it was opened ready, because
 a label added by the repository token cannot trigger another workflow. The
 separate `draft-agent-prs.yml` workflow remains a fallback for labels applied by
-a maintainer or GitHub App. A maintainer marks the pull request ready for review
-once it has been looked at.
+a maintainer or GitHub App.
 
 Only a checked box means agent-authored. An empty box or missing section is
 treated as human-authored, removes a stale `agent-authored` label, and leaves the
