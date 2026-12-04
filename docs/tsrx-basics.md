@@ -712,21 +712,21 @@ the branch ever renders, because CSS is static; only the hash class follows the
 branch. That is why there is no style flash when a branch first renders. Rules
 you want everywhere belong outside the branch.
 
-### Raw CSS is TSRX syntax
+<a id="raw-css-is-tsrx-syntax"></a>
 
-Raw CSS text in `<style>` is TSRX template syntax. A standalone block is allowed
+### Standalone style blocks
+
+A standalone `<style>` block with raw CSS is allowed
 only lexically inside a `@{ … }` body or an `@if`/`@for`/`@switch`/`@try` body —
 at any depth of elements, fragments, holes, callbacks, or templates assigned in
 that body. In a plain function that returns JSX, or in an element assigned at
-module scope, it is `STYLE_STANDALONE_OUTSIDE_TEMPLATE`. Plain TSX keeps the TSX
-rule: `<style>` is an ordinary element whose content is an expression child,
-`<style>{css}</style>`, and the compiler passes it through untouched — no scope,
-no hash, no injection.
+module scope, it is `STYLE_STANDALONE_OUTSIDE_TEMPLATE`. In either TSX or TSRX,
+`<style>{css}</style>` renders an ordinary style element with the supplied CSS.
 
 ### Assigned blocks and class maps
 
-Assign a block to a variable — at module scope, in a component body, inside a
-nested block, anywhere a declaration is legal — and it becomes a **class map**
+In `.tsrx` or Octane-compiled `.tsx`, assign a block to a variable at module
+scope or inside a function or nested block. It becomes a **class map**
 instead of scoping a template. `$class` is the block's hash, and every class
 selector in the block gets an entry pairing the hash with the class name, ready
 for `class=`:

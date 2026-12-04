@@ -1338,14 +1338,15 @@ everything below them, and sibling blocks share one hash. The contract in brief:
   element, make the block and the element fragment siblings. A `@{ … }` or
   directive body holds one output node, so a block beside it is the parser's
   multiple-outputs error; wrap both in a fragment.
-- Raw CSS in `<style>` is TSRX template syntax, allowed only inside a
-  `@{ … }` or `@if`/`@for`/`@switch`/`@try` body. Plain TSX keeps React's rule:
-  `<style>{css}</style>` is an ordinary element, passed through untouched.
+- A standalone raw-CSS `<style>` block belongs inside a `@{ … }` or
+  `@if`/`@for`/`@switch`/`@try` body. `<style>{css}</style>` renders an
+  ordinary style element in both TSX and TSRX.
 - Elements carry `authored classes, enclosing scope hashes (outer → inner),
   applied theme classes`, composed through the clsx rules above, so a
   `class={[…]}` value and the stamped hashes serialize identically on the client
   and the server.
-- `const theme = <style>…</style>` is a class map: `{ $class: '<hash>',
+- In `.tsrx` or Octane-compiled `.tsx`, `const theme = <style>…</style>`
+  produces a class map: `{ $class: '<hash>',
   dark: '<hash> dark', … }`. `<style apply={theme} />` stamps `theme.$class` on
   a scope; `apply={[a, b]}` composes. Same-module targets inline as literals
   (static templates stay hoisted); imported targets are runtime `theme.$class`

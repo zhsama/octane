@@ -37,9 +37,10 @@ output. It keeps rendered control flow in the template and gives the compiler an
 explicit path to optimize it.
 
 In TSRX, put a standalone `<style>` block inside an element or fragment in an `@{ ... }`
-body or a directive arm. Its CSS is scoped to its siblings and their descendants. An
-assigned block (`const theme = <style>…</style>`) creates a theme you can `apply`
-elsewhere. In plain TSX or JSX, use `<style>{css}</style>` for an ordinary stylesheet.
+body or a directive arm. Its CSS is scoped to its siblings and their descendants.
+In `.tsrx` or Octane-compiled `.tsx`, `const theme = <style>…</style>` creates a
+reusable theme. For an ordinary style element in any of these dialects, use
+`<style>{css}</style>`.
 See [Styling](/docs/styling).
 
 The practical default is simple: do not rewrite working TSX just to change the file

@@ -13,10 +13,10 @@ title: Styling
 </div>
 
 <aside className="doc-callout note">
-	<p className="doc-callout-title">Raw CSS in a style block is TSRX syntax</p>
+	<p className="doc-callout-title">Where to put a style block</p>
 	<p>
 		{
-			'A <style> block with CSS text in it is TSRX template syntax. It is allowed inside a @{ … } body or an @if/@for/@switch/@try body, at any depth. Plain TSX keeps the TSX rule: <style> is an ordinary element whose content is an expression, <style>{css}</style>, and the compiler leaves it alone.'
+			'Put a standalone raw-CSS <style> block inside a @{ … } body or a directive arm. In .tsrx or Octane-compiled .tsx you can also assign a block to a variable to create a theme. Use <style>{css}</style> for an ordinary style element.'
 		}
 	</p>
 </aside>

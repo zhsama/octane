@@ -163,15 +163,14 @@ page-wide rule, so keep it for page-level elements. For a child you own, pass
   but its CSS is always in the module's stylesheet whichever branch renders;
   only the hash class follows the branch. Rules wanted everywhere go outside
   the branch.
-- Raw CSS in `<style>` is TSRX template syntax: a standalone block is allowed
+- A standalone raw-CSS `<style>` block is allowed
   only lexically inside a `@{ … }` body or an `@if`/`@for`/`@switch`/`@try`
   body, at any depth. In a plain `return <…>` function or a module-scope
-  element it is `STYLE_STANDALONE_OUTSIDE_TEMPLATE`. Plain TSX keeps the TSX
-  rule: `<style>{css}</style>` is an ordinary element, passed through with no
-  scope, hash, or injection.
+  element it is `STYLE_STANDALONE_OUTSIDE_TEMPLATE`. `<style>{css}</style>` is an
+  ordinary style element in both TSX and TSRX.
 
-Assigning a block, `const theme = <style>…</style>`, produces a class map instead
-of a scoped block: `$class` (the applied themes' classes, then its own hash) plus
+In `.tsrx` or Octane-compiled `.tsx`, assigning a block to a variable
+(`const theme = <style>…</style>`) produces a class map: `$class` (the applied themes' classes, then its own hash) plus
 one key per class selector whose value is `"<hash> <name>"`. Pass those strings
 as props (`<Badge class={theme.dark} />`). The declaration may live anywhere a
 declaration can, including module scope, where a standalone block is an error.
