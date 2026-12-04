@@ -65,18 +65,26 @@ so it's authored in `.tsrx`.
 
 ## Suspense & error boundaries
 
-A query with `suspense: true` suspends, and a query/mutation with `throwOnError` throws
-its error. Catch them with either octane form — the `<Suspense>` / `<ErrorBoundary>`
-components or the `@try { } @pending { } @catch { }` directive:
+`useSuspenseQuery` suspends while the initial data loads. Queries and mutations
+configured with `throwOnError` can throw during render. Handle loading and errors
+with `<Suspense>` and `<ErrorBoundary>` or the `@try { } @pending { } @catch { }` directive.
 
-```tsx
+```tsrx
 import { Suspense, ErrorBoundary } from 'octane';
+import { useSuspenseQuery } from '@octanejs/tanstack-query';
 
-<ErrorBoundary fallback={(err) => <Oops error={err} />}>
-  <Suspense fallback={<Spinner />}>
-    <Profile />   {/* useQuery({ queryKey, queryFn, suspense: true }) */}
-  </Suspense>
-</ErrorBoundary>
+function Profile() @{
+  const { data } = useSuspenseQuery({ queryKey: ['profile'], queryFn: fetchProfile });
+  <span>{data.name as string}</span>
+}
+
+function ProfilePage() @{
+  <ErrorBoundary fallback={(err: unknown) => <Oops error={err} />}>
+    <Suspense fallback={<Spinner />}>
+      <Profile />
+    </Suspense>
+  </ErrorBoundary>
+}
 ```
 
 ## Persistence & error resets
