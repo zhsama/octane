@@ -21,15 +21,16 @@ const { html, css } = await prerender(App, props, {
 });
 ```
 
-- `html`: rendered markup with hydration markers, plus an inline suspense seed
-  script when anything resolved. Hoisted `<title>/<meta>/<link>` fold in
-  (spliced into `<head>` if present, else prepended).
+- `html` contains rendered markup and hydration markers. When the renderer has
+  Suspense seed entries to share, it also emits an inline seed script. Hoisted
+  `<title>/<meta>/<link>` elements go in `<head>` when present, or at the start
+  of the markup otherwise.
 - `css`: deduped `<style data-octane>` tags from scoped styles, one per hash;
   a component contributes one per style scope (nested `@{ … }` and
   control-flow bodies have their own) plus one per assigned theme block. Place
   them inside `<head>`.
-- Use `renderToString` (from `octane/server`) for a single synchronous pass that
-  leaves `@pending` fallbacks in place; use `prerender` to await the data.
+- Use `renderToString` from `octane/server` for synchronous output with
+  `@pending` fallbacks. Use `prerender` to await the data.
 - Options are optional: `nonce` stamps CSP nonces on the emitted inline tags (all
   renderers); `signal` aborts a suspended render with the request and `timeoutMs`
   bounds how long a `use(thenable)` may take to settle (async renders; global
@@ -88,20 +89,28 @@ instead of rebuilding it.
 `use(promise)` suspends a pass; `prerender()` awaits it and re-renders, so
 `@try { } @pending { }` boundaries resolve to their success arm in the emitted
 HTML, while the streaming renderers flush the fallback in the shell and stream
-the resolved boundary behind it. Resolved values serialize into the seed script
-and hydration consumes them without re-fetching. For query-style data, prefetch
-into a cache before rendering and dehydrate it yourself.
+the resolved boundary behind it. During hydration a compiler-owned request
+factory checks its matching server seed before starting the request. Reading
+context or an externally owned promise can render content without emitting a
+seed. For query-style data, prefetch into a cache and dehydrate it yourself.
 
 ## Constraints to remember
 
-- Effects never run on the server; state hooks return initial values;
-  `useSyncExternalStore` uses `getServerSnapshot`.
+- Effects never run on the server. State hooks start from their initial values.
+  A render-phase state or reducer update replays the component before its HTML
+  is finalized. `useSyncExternalStore` reads `getServerSnapshot`, falling back
+  to `getSnapshot` when the server getter is omitted.
 - Server components must be compiled by the Octane compiler in server mode;
   you cannot feed client-compiled output to the renderers.
-- Hydration adopts the whole tree in one synchronous pass (no selective or
-  progressive hydration), and head elements hoisted from inside a streamed
-  Suspense boundary are re-created on hydration rather than shipped in the
-  stream.
+- Ordinary root hydration eagerly adopts available server HTML. To defer a subtree,
+  import `Hydrate` from `octane` and a strategy such as `visible` from
+  `octane/hydration`. With `<Hydrate when={visible()}>`, hydration preserves
+  the children's server-rendered DOM and activates them in place when the
+  boundary becomes visible. This API is experimental. A client-only mount
+  renders normally.
+- After a Suspense shell flushes, hydration recreates newly discovered hoisted
+  head metadata. Stylesheet resources with `href` and `precedence` can still
+  travel in later chunks and are moved into the document head.
 - Render errors reject the promise unless an `ErrorBoundary`/`@catch` inside
   the tree handles them; map rejections to HTTP status codes in your server.
   With streaming, a recoverable error inside Suspense content keeps the emitted

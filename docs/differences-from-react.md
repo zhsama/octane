@@ -2247,9 +2247,12 @@ Suspense like Fizz, with these differences:
 
 - Octane performs per-round re-passes (the prerender cost model), not
   per-boundary incremental renders.
-- There is no selective hydration.
-- Head elements hoisted inside streamed boundaries are re-created on the client
-  during hydration.
+- Ordinary hydration adopts available server HTML eagerly. To choose when a subtree
+  activates, wrap it in an explicit, experimental [`<Hydrate>` boundary](deferred-hydration.md).
+  React's automatic selective hydration of Suspense boundaries has no Octane equivalent.
+- Hydration recreates hoisted head metadata discovered after the shell. Stylesheet
+  resources with `href` and `precedence` stream in later chunks and move into
+  the document head.
 
 Octane leaves document and transport orchestration to the surrounding server.
 It has no Fizz bootstrap-script/module/import-map options, no doctype/preamble

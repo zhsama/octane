@@ -285,7 +285,9 @@ server.
 
 Octane batches urgent updates in a microtask and renders transition updates in a
 later task, then runs each render to completion. There are urgent and transition
-updates, but no lanes, yield points, CPU time slicing, or selective hydration.
+updates. Octane has no lanes, yield points, CPU time slicing, or automatic
+Suspense selective hydration. The experimental `<Hydrate>` boundary lets an
+app explicitly defer activation of server-rendered children.
 
 The useful transition behavior remains. `isPending` commits first, with the previous
 state, so the browser can paint it before the transition renders, and it falls in

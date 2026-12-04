@@ -588,13 +588,11 @@ policy applies to Vite, Rsbuild, and generated Node or Web Worker servers.
   on every level of a waterfall, it re-runs only the suspending **subtrees**
   between canonical full passes (a deep waterfall costs ~2 full passes + cheap
   subtree re-runs, not D+1 full passes). The emitted HTML always comes from a
-  full pass, so hydration byte-format is identical either way. Resolved values
-  are serialized into the seed script so hydration does not re-fetch or
-  re-suspend. A rejection follows [render-error routing](#render-errors).
-  Compiler-owned request factories consult their
-  matching server-provided seed before running, while existing promises,
-  contexts, and externally owned hydration promises retain their original
-  ownership. Request-site metadata lives outside fulfilled values, and the
+  full pass, so hydration byte-format is identical either way. A compiler-owned
+  request factory checks its matching server seed before starting a request
+  during hydration. Context and externally owned promises can produce HTML
+  without a seed. A rejection follows [render-error routing](#render-errors).
+  Request-site metadata lives outside fulfilled values, and the
   undefined wire encoding escapes its string prefix, so sentinel-shaped user
   data remains ordinary data.
 - `useId` counters are root-local. Server output is hydration-stable when the
