@@ -23,6 +23,7 @@ benchmarks/dbmon/
 ├── vue-vapor/     # Vite app, dev :5220 (Vue 3.6 Vapor — shallowRef + keyed v-for)
 ├── preact/       # Vite app, dev :5263 (native Preact hooks)
 ├── svelte/       # Vite app, dev :5274 (Svelte 5 runes + keyed #each)
+├── inferno/      # Vite app, dev :5326 (Inferno class state + keyed rows)
 ├── run.mjs        # Playwright harness — drives all adapters
 ├── package.json   # umbrella: `pnpm bench`
 └── README.md
