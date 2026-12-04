@@ -5,34 +5,32 @@
 > real React 19 tree—see
 > **[react-hosted-octane-compat-plan.md](./react-hosted-octane-compat-plan.md)**.
 
-> Goal: measure how faithfully Octane matches React's hook/effect/store/context/
-> Suspense surface by porting **real third-party React libraries** and running a
-> representative slice of **their own test suites** — with React (compiled from the
-> same `.tsrx`) as a live byte-for-byte oracle.
+> The June 2026 pilot used selected upstream tests to measure hook, effect, store,
+> context, and Suspense behavior. For work on an existing binding, follow
+> [binding maintenance](../.rulesync/skills/update-bindings/SKILL.md). For copied
+> or rewritten React implementations, the [port workflow](../.rulesync/skills/octane-react-library-port/SKILL.md)
+> requires an inventory and disposition for every applicable upstream test.
 
 ## 1. The honest reframe
 
 "Just rename `react` → `octane` and it renders" is **false** for Octane, and the
 reason is architectural: **Octane is a compiler framework, not a runtime VDOM.**
 
-- `createElement(type, props)` returns only a flat `{ $$kind, type, props }`
-  descriptor (`runtime.ts:3193`) — no children tree, and there is **no
-  `jsx-runtime`**. DOM is produced by compiled `.tsrx` templates doing imperative
-  `clone`/`child`/`sibling`/`setText` ops.
-- Every hook is bound to a **compiler-injected `Symbol` slot** passed as a trailing
-  argument; a React-emitted slotless `useState(0)` throws `missingSlot()` immediately.
-  (This call-site identity is also *why there are no rules of hooks*.)
+- [`createElement`](../packages/octane/src/runtime/elements.ts) produces a
+  descriptor carrying the type, props, key, ref, and children. Octane compiles
+  templates into DOM operations. The `octane/jsx-runtime` package subpath
+  provides JSX type declarations for source compiled by Octane.
+- The compiler assigns call-site slots to stateful hooks. Slots can be symbols
+  or numbers. Ordinary custom hooks receive their original arguments. A binding
+  that declares manual slot handling can receive a trailing slot in its hook
+  implementation.
 
-So Babel/tsc-compiled React **component** code (nested `jsx()` calls, slotless hook
-calls) cannot run on Octane at all. The "rename imports" idea is only valid for the
-**logic layer**:
+For an existing component compiled for React's JSX runtime, [`ReactCompat`](./react-compat.md)
+lets React own that subtree inside an Octane app.
 
-> Reuse a library's **framework-agnostic core** (store/atom/machine/reducer/
-> query-client/form-control — zero React imports) **verbatim** → re-implement its
-> **thin React binding** (a handful of hooks, almost all built on
-> `useSyncExternalStore`) against Octane's identically-named hooks → **re-author** a
-> representative slice of its **test components in `.tsrx`** and run them, ideally
-> through the differential rig.
+The pilot explored a native port. It reused each library's framework-independent
+core, implemented its React-facing hooks against Octane, and ran selected
+upstream test components through the differential harness.
 
 A pass-rate then measures real-world hook parity, **not** whether React renders
 unchanged.
@@ -47,11 +45,10 @@ unchanged.
    `useSyncExternalStore(subscribe, getSnapshot[, getServerSnapshot])` (Octane ships a
    full React-19-shape, tearing-tested implementation) plus
    `useState`/`useReducer`/`useEffect`/`useLayoutEffect`/`useMemo`/`useCallback`/
-   `useRef`/`useContext`/`createContext`/`use`/`createPortal`/`flushSync`. **Only two
-   symbols are missing:** `useDebugValue` (no-op stub) and `forwardRef` (rewrite to
-   React-19 refs-as-props).
-3. **Test porting** — re-author a representative slice of the library's tests in
-   `.tsrx` and route each case to the right harness:
+   `useRef`/`useContext`/`createContext`/`use`/`createPortal`/`flushSync`.
+   Octane exports a no-op `useDebugValue`. Components receive `ref` as a prop.
+3. **Test porting** — the pilot sampled tests. For a port, account for the
+   applicable upstream suite and route each case to the appropriate harness:
    - **DOM output over an event sequence** → the **differential rig**
      (`mountDifferential`): same `.tsrx` compiled to both Octane and React, byte-equal
      `innerHTML` after each `step()`, React is the oracle, divergence throws.
@@ -88,7 +85,7 @@ paths and package-specific parity jobs do not belong in `ci.yml`.
 legacy class render-prop, usehooks-ts DOM hooks gated on jsdom matchMedia/observer
 fidelity.)*
 
-## 4. Harness pieces to build
+## 4. Harness pieces proposed for the pilot
 
 - **Native non-click event drivers** on the rig: `input`/`change`/`blur`/`keydown`/
   `pointerdown`/`submit` helpers that dispatch the *same* native event on the matched
@@ -102,7 +99,7 @@ fidelity.)*
   appearing literally in a `.tsrx` resolves to the **Octane** binding on the Octane
   side and the **React** binding on the React side (mirrors the existing
   `octane → react` rewrite).
-- A reusable **no-op `useDebugValue` shim** module imported by every binding.
+- The pilot proposed a no-op `useDebugValue` shim. Bindings can now import `useDebugValue` directly from `octane`.
 - A **render-count conformance pattern** (`createLog` + effect counter, or a counter
   prop projected to DOM text) for the bail-out behaviors the `innerHTML` rig can't see.
 - A **vanilla-core vendoring convention** so each library's kernel is pulled in
@@ -199,7 +196,7 @@ the migration audit, not permission for a blanket source-text replacement.
   suite" is really "rewrite a curated slice" — pass-rate is over that slice, disclosed.
 - **`flushSync` re-entrancy from an effect** (floating-ui) is the likeliest hard snag.
 
-## 8. First concrete step — Zustand
+## 8. Original pilot checklist — Zustand
 
 No new harness needed. Against the existing click-only differential rig:
 

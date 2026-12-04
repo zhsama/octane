@@ -1,9 +1,10 @@
 # React parity test execution
 
 This is the configuration contract for executable React-parity evidence in
-`@octanejs/*` bindings. It complements the behavioral methodology in
-[Validating Octane via real React libraries](./react-library-compat-plan.md) and
-the generated [React parity coverage report](./react-parity-coverage.md).
+`@octanejs/*` bindings. The [React library port workflow](../.rulesync/skills/octane-react-library-port/SKILL.md)
+defines the evidence required for copied or rewritten implementations. See the
+[coverage report](./react-parity-coverage.md) for current results and the
+[original pilot plan](./react-library-compat-plan.md) for its history.
 
 The goals are:
 
