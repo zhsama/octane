@@ -1523,8 +1523,8 @@ context `C`.”
 
 <h3 id="served-contracts">Declare a contract with its function</h3>
 
-You can also keep the server function next to its contract in the `*.data.ts`
-file. A read, view, write or feed takes the function as its second argument.
+You can also keep the server function next to its contract in the same
+module. A read, view, write or feed takes the function as its second argument.
 For example, here you can read the schema for adding a book and the database
 call that saves it side by side.
 
@@ -1629,9 +1629,10 @@ pending, as in [Show results as they arrive](#progressive-reads).
 
 It's easy to wire a button to a write and forget to add the server handler. A
 contract is a plain value, so you might only find out when someone clicks the
-button. The Octane Vite and Rspack plugins can catch this during the build. To
-enable the check, **declare all your contracts in `*.data.ts` or `*.data.js`
-modules** and import `octane/data/manifest` somewhere in your app.
+button. The Octane Vite and Rspack plugins can catch this during the build.
+Declare contracts in files ending in `.data.ts`, `.data.js`, `.data.mts`,
+`.data.mjs`, `.data.cts`, or `.data.cjs`. Import `octane/data/manifest` in
+your app or set the plugin's `data: true` option to enable the check.
 
 The plugin needs to be able to follow a contract from its declaration to each
 place you use it. There are four rules that make this possible. Each has its
@@ -1710,7 +1711,7 @@ individual diagnostics.
 
 <h3 id="contract-manifest">The generated manifest</h3>
 
-The plugin uses the same `*.data.ts` modules to generate
+The plugin uses those same contract modules to generate
 `octane/data/manifest`. The manifest has three exports.
 
 | Export      | What it is for                                                                                   |

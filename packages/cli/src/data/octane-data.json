@@ -8138,13 +8138,13 @@
       "OCTANE_DATA_CONTRACT_DECLARATION": {
         "severity": "error",
         "detects": "A call to `entity`, `read`, `view`, `write`, or `feed` from `octane/data` is not the whole initializer of an exported module-level `const`, its `name` (or an entity's first argument) is not a string literal, its options object spreads another object, or two contracts share a name, in one module or across the application's contract modules. The build cannot list a contract it cannot read without running the module.",
-        "replacement": "Declare each contract as `export const setRead = write({ name: 'books.setRead', … })` in a `*.data.ts` module. Instead of building contracts in a function, declare one contract whose `input` carries the value.",
+        "replacement": "Declare each contract as `export const setRead = write({ name: 'books.setRead', … })` in a contract module such as `books.data.ts`. Instead of building contracts in a function, declare one contract whose `input` carries the value.",
         "url": "https://octanejs.dev/docs/strong-mode#octane-data-contract-declaration"
       },
       "OCTANE_DATA_CONTRACT_MODULE": {
         "severity": "error",
-        "detects": "A contract is declared in a module whose file name does not end in `.data.ts` or `.data.js`, or a contract module has a top-level statement other than an import, a type, or a `const` declaration or export, or imports values from `octane/server` or `octane/data/server`. The browser and the server both import a contract module, so it must stay inert.",
-        "replacement": "Move the contracts into a `*.data.ts` module, and move statements that run for effect, and server imports, into a module that imports the contracts.",
+        "detects": "A contract is declared outside a file ending in `.data.ts`, `.data.js`, `.data.mts`, `.data.mjs`, `.data.cts`, or `.data.cjs`. The same diagnostic applies when a contract module has a top-level statement other than an import, a type, or a `const` declaration or export, or imports values from `octane/server` or `octane/data/server`. The browser and the server both import a contract module, so it must stay inert.",
+        "replacement": "Declare contracts in a module such as `books.data.ts` or `books.data.mjs`. Move side effects and server imports into a module that imports the contracts.",
         "url": "https://octanejs.dev/docs/strong-mode#octane-data-contract-module"
       },
       "OCTANE_DATA_CONTRACT_ARGUMENT": {

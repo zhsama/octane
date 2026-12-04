@@ -827,9 +827,9 @@ export const handler = createDataHandler(
 );
 ```
 
-Contracts live in `*.data.ts` modules, so the build can check that every
-contract the pages use has a handler; see the
-[Data guide](https://octanejs.dev/docs/data).
+The build discovers contracts by filename, as in `books.data.ts`, and checks
+that every contract the pages use has a handler. See the
+[data reference](./data.md#contracts) for the supported filenames.
 
 Export one function that answers the store's requests, and open the store
 with a `serverTransport` over it. Make that opener the module's default export

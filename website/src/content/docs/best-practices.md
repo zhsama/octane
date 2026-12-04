@@ -882,9 +882,11 @@ For saves that show an optimistic edit, `action$` and `optimistic$` distinguish 
 
 A book can show up on several screens. When someone marks it as read on one screen, the others should reflect the edit too. `octane/data` handles this kind of shared server data, from individual records and lists to optimistic edits, forms, feeds, and offline persistence. The [Data guide](https://octanejs.dev/docs/data) is a good place to start before writing your first contract. The [Data reference](https://github.com/octanejs/octane/blob/main/docs/data.md) spells out the guarantees.
 
-### Declare contracts in .data.ts modules
+<a id="declare-contracts-in-datats-modules"></a>
 
-A contract describes one operation with `read`, `write`, `view`, `entity`, or `feed`. Export each contract as a `const` in a `*.data.ts` or `*.data.js` file. Both browser and server code import that file, and importing it should only give the caller a description of the operation. Keep the top level to imports, types, and `const` exports. Leave out code that does work at import time and limit imports from server modules to types.
+### Declare contracts in dedicated modules
+
+A contract describes one operation with `read`, `write`, `view`, `entity`, or `feed`. Export each contract as a `const` in a file ending in `.data.ts`, `.data.js`, `.data.mts`, `.data.mjs`, `.data.cts`, or `.data.cjs`. Both browser and server code import that file, and importing it should only give the caller a description of the operation. Keep the top level to imports, types, and `const` exports. Leave out code that does work at import time and limit imports from server modules to types.
 
 You can declare the serving function alongside its contract, as in `read(options, run)`. The Vite and Rspack plugins strip `run` from the client build. The build can then match each use of a contract to the handler that serves it and report `OCTANE_DATA_CONTRACT_UNHANDLED` if the handler is missing. The `OCTANE_DATA_*` diagnostics come from the Data contract check, which runs independently of Strong mode.
 
@@ -1129,7 +1131,7 @@ Run `tsrx-tsc --noEmit` for types (`octane-tsc` in this repository), `octane ana
 - [ ] The server and client render the same output from their inputs. Reads of globals, random values, and the clock happen outside render.
 - [ ] Each module is Strong or has an entry in the Strong baseline explaining the exception.
 - [ ] Every module that reads a signal has a runtime Signals import.
-- [ ] Data contracts live in `*.data.ts` files, and each call names its contract directly. The app settles uncertain writes before considering another attempt.
+- [ ] Data contracts live in dedicated contract modules, and each call names its contract directly. The app settles uncertain writes before considering another attempt.
 - [ ] Each server request gets its own state and disposes of it when it's finished.
 - [ ] Interactive elements use native controls with labels, and tests find those controls by role and label.
 

@@ -200,7 +200,7 @@ export function analyzeDataContracts(source, filename, contractExports) {
 				report(
 					DATA_CONTRACT_MODULE,
 					declarator,
-					`\`${binding}\` is declared outside a contract module. Declare contracts only in a module whose file name ends in \`.data.ts\` or \`.data.js\`.`,
+					`\`${binding}\` is declared outside a contract module. Contract filenames must end in \`.data.ts\`, \`.data.js\`, \`.data.mts\`, \`.data.mjs\`, \`.data.cts\`, or \`.data.cjs\`.`,
 				);
 			}
 			if (declaration.kind !== 'const') {
