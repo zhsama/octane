@@ -262,10 +262,10 @@ export function Benchmarks() @{
 					<header class="benchpage-head">
 						<h1 class="benchpage-title">Benchmarks</h1>
 						<p class="benchpage-sub">
-							{'Benchmark score in milliseconds per operation — lower is better. Every chart is the ' +
-								'checked-in baseline from the repo’s own suites: same apps, same hardware, ' +
-								'same run. Every primary React comparison uses the official React Compiler; ' +
-								'memo-wall also shows an explicitly uncompiled control. Reproduce them with '}
+							{'The charts use checked-in measurements from the repository’s benchmark suites. ' +
+								'Timings are in milliseconds, bundle sizes in bytes, and Lynx wire costs in commands. ' +
+								'The overview shows ratios relative to Octane. Every primary React comparison uses ' +
+								'the official React Compiler. The memo-wall suite also shows an explicitly uncompiled control. Run the suites with '}
 							<code>pnpm bench:all</code>
 							{', and see '}
 							<a
@@ -276,7 +276,7 @@ export function Benchmarks() @{
 								{'benchmarks/'}
 							</a>
 							{
-								' for what each suite measures. Signal-favoring uses Octane’s TSRX native signals at f2770fc1d8; the other suites measure main at 80d230b879. Both snapshots are from 21 October 2026. See the '
+								' for what each suite measures. On 21 October 2026, signal-favoring was measured separately at f2770fc1d8 with Octane’s TSRX native signals. The other suites use the baseline from 80d230b879. See the '
 							}
 							<a
 								href="https://github.com/octanejs/octane/blob/main/benchmarks/baselines/website-refresh.md"

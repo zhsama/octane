@@ -442,10 +442,10 @@ describe('website routes', () => {
 
 		expect(container.querySelector('main .benchpage')).toBeTruthy();
 		expect(container.querySelector('.benchpage-sub')?.textContent).toContain(
-			'Every primary React comparison uses the official React Compiler;',
+			'Every primary React comparison uses the official React Compiler.',
 		);
 		expect(container.querySelector('.benchpage-sub')?.textContent).toContain(
-			'memo-wall also shows an explicitly uncompiled control.',
+			'memo-wall suite also shows an explicitly uncompiled control.',
 		);
 		expect(container.querySelector('.recharts-wrapper')).toBeNull();
 		expect(container.querySelector('.bench-plot-shell')).toBeNull();
