@@ -33,12 +33,12 @@ itself always tracks the commit the deployment was built from.
 ## How the knowledge gets in
 
 Everything the server serves is snapshotted at **build time** via Vite `?raw`
-and `import.meta.glob` imports (`src/content/`): the website docs MDX
-(`website/src/content/docs/*.mdx` + the `docs-meta.ts` registry), the repo
-deep dives (`docs/ssr.md`, `docs/differences-from-react.md`), every binding's
-`status.json`, the `@octanejs/mcp-server` skills and Strong diagnostic
-catalog, and `llms.txt`. The deployed
-function does zero filesystem reads; search runs on the same
+and `import.meta.glob` imports in `src/content/`. The [docs registry](src/content/docs.ts)
+includes the website’s `.md` and `.mdx` guides and five repository references covering
+SSR, differences from React, deferred hydration, Data, and Signals. The snapshot
+also includes every binding’s `status.json`, the `@octanejs/mcp-server` skills and
+Strong diagnostic catalog, and `llms.txt`. The deployed function serves these from
+its bundle. Search runs on the same
 sectionizer/ranking as the website's search dialog
 (`website/src/lib/docs-search-core.ts`). The repo-mode tools of the stdio
 server (benchmarks, scaffolding, `gh`) are deliberately not part of the
