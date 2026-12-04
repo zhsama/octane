@@ -150,15 +150,11 @@ Returns a skill by name. Bundled skills (shipped with this package):
 - `react-divergences`: Octane's intentional differences from React.
 - `setup-ssr`: server rendering and hydration setup.
 
-When running inside the octane monorepo, the skills from `.rulesync/skills` are
-also available: `authoring-tsrx`, `octane-react-library-port`, `bug-hunter`,
-`concise-code`, `create-a-pr`, `handle-issue`, `octane-core-extend`, `triage`,
-`performance-audit`, `perf-review`. A test compares this map against the directory in both
-directions, so a new skill cannot stay unreachable here. This tool reads the RuleSync source, and
-`pnpm rules:generate` writes the per-agent copies (`.claude/skills/`,
-`.github/skills/`, `.cursor/skills/`, `.gemini/skills/`) from the same text, so
-hosts that discover skills natively and hosts that call this tool see the same
-thing.
+In repo mode, the tool also reads the maintainer skills in
+`.rulesync/skills/<name>/SKILL.md`. See the repository's `AGENTS.md` for task
+triggers, or inspect the `name` enum in the tool schema for all available names.
+`pnpm rules:generate` distributes the same skills to `.agents/skills/`,
+`.claude/skills/`, `.cursor/skills/`, `.gemini/skills/`, and `.github/skills/`.
 
 ### Drive a running app: `octane_app_*`
 
@@ -197,9 +193,8 @@ sees real time.
 
 ### `octane_project_map`
 
-Returns `AGENTS.md`: the RuleSync-generated root rule, covering what Octane is,
-which source owns which behavior, the intentional divergences from React, and the
-validation commands. CI fails if it drifts from its source in `.rulesync/rules/`.
+Returns the repository instructions from `AGENTS.md` followed by the workspace
+package inventory from `docs/packages.md`. Both files have generation checks in CI.
 
 ### `octane_triage_paths`
 

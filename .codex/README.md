@@ -4,29 +4,18 @@ Use these repository-local references when operating with Codex or other coding 
 
 ## Load order
 
-1. `../AGENTS.md`
-2. Relevant skill in `../.rulesync/skills/`
-3. Owning source/tests
+1. Start with the [repository instructions](../AGENTS.md) to find the workflow for the task.
+2. Read its [RuleSync skill](../.rulesync/skills/) and any references it names.
+3. Check the owning implementation and tests before relying on a summary.
 
-`.rulesync/skills/` is the source. `pnpm rules:generate` writes the per-agent
-copies (`.claude/skills/`, `.github/skills/`, `.cursor/skills/`,
-`.gemini/skills/`), so Claude Code and Copilot discover them natively. They are
-plain markdown either way: read the source directly, or fetch one by name
-through the `octane_skill` MCP tool.
-
-## Skills
-
-- React ecosystem/package porting: `../.rulesync/skills/octane-react-library-port/SKILL.md`
-- Bug hunting/regression fixing: `../.rulesync/skills/bug-hunter/SKILL.md`
-- PR creation: `../.rulesync/skills/create-a-pr/SKILL.md`
-- Issue handling: `../.rulesync/skills/handle-issue/SKILL.md`
-- Core/compiler/runtime extension: `../.rulesync/skills/octane-core-extend/SKILL.md`
-- General triage: `../.rulesync/skills/triage/SKILL.md`
-- Performance audit: `../.rulesync/skills/performance-audit/SKILL.md`
+`pnpm rules:generate` copies maintainer skills to `.agents/skills/`,
+`.claude/skills/`, `.cursor/skills/`, `.gemini/skills/`, and `.github/skills/`.
+The local MCP server also serves the source skill by name through `octane_skill`
+when connected to the Octane monorepo.
 
 ## Hard rules
 
-- Do not hand-edit generated agent references (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/`, `.claude/rules/`, `.github/instructions/`). Edit `.rulesync/rules/` and run `pnpm rules:generate`.
+- Edit shared rules in `.rulesync/rules/` and maintainer workflows in `.rulesync/skills/`, then run `pnpm rules:generate`.
 - Do not assume React behavior is automatically desired. Check intentional divergences.
 - Add failing tests before fixes whenever possible.
 - Prefer targeted validation, but report exactly what ran.

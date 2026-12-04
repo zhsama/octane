@@ -7,9 +7,20 @@ for Claude 5 generation models"](https://claude.com/blog/the-new-rules-of-contex
 Anthropic removed ~80% of the Claude Code system prompt for Opus 5 / Fable 5
 with no measurable regression on coding evals.
 
-## Status
+## Using this plan today
 
-Landed on `agent-context-engineering`:
+The measurements, directory listings, and numbered phases below record the
+original audit and its proposals. For work on the current checkout, use these
+entry points.
+
+- [Repository instructions](../AGENTS.md) route tasks to the [maintainer skills](../.rulesync/skills/). The repo-mode MCP project map also includes the [package inventory](packages.md).
+- The [core-engineering rule](../.rulesync/rules/core-engineering.md#perform-an-adversarial-self-review) contains the adversarial self-review rubric used by implementers and reviewers.
+- [`pnpm context:budget:check`](../scripts/check-context-budget.mjs) caps the generated `CLAUDE.md` at 200 lines and 8,000 bytes, and each canonical skill description at 400 characters.
+- The [user-app catalog](../packages/octane-evals/datasets/train/user-apps-v1/catalog.json) lists the executable tasks in that corpus.
+
+## Original implementation record
+
+The following changes landed on `agent-context-engineering`.
 
 | Change | Effect |
 | --- | --- |
@@ -17,7 +28,7 @@ Landed on `agent-context-engineering`:
 | `ci: tsrx-decls:check` | The rule now has a gate, scoped to published `packages/*/src` |
 | `docs(rules)`: divergence pointer | Divergence lookups go to the 333-line contract, not the 863-line migration plan |
 | `docs(rules)`: root rule shrink | **341 → 106 lines, ~5.0k → ~1.3k tokens.** Divergences promoted to the top; repo map deleted; `.tsrx` reference and test layout moved to path-scoped topic rules |
-| `refactor(rules)`: skills | The 7 maintainer procedures moved from `.ai/skills` (unreachable) into `.rulesync/skills`, which generates `.claude/skills/`, `.github/skills/`, `.cursor/skills/`, `.gemini/skills/`. `.ai/project-map.md` deleted as a drifted duplicate; `octane_project_map` now returns the generated `AGENTS.md` |
+| `refactor(rules)`: skills | The 7 maintainer procedures moved from `.ai/skills` (unreachable) into `.rulesync/skills`, which generates `.claude/skills/`, `.github/skills/`, `.cursor/skills/`, `.gemini/skills/`. `.ai/project-map.md` deleted as a drifted duplicate; `octane_project_map` began serving the generated `AGENTS.md` |
 
 Two findings below were wrong when first written, and are corrected in place:
 
@@ -230,7 +241,7 @@ cannot budget that.
 
 ### 2.8 Finding G: no measurement for the thing we are about to change
 
-`@octanejs/evals` has 19 executable tasks with real graders. Its README is
+At the time of the audit, `@octanejs/evals` had 19 executable tasks. Its README was
 explicit: *"none asks it to repair or modify the Octane monorepo."*
 
 So the evals validate the **user-facing** surface (MCP skills, README, public
@@ -655,9 +666,9 @@ run instead of something to believe.
 
 **5.4: Verifier rubrics.** The post mentions rubrics for verification agents.
 `core-engineering.md`'s § *Perform an adversarial self-review* is already a
-rubric written as prose. Extract it into `.claude/skills/octane-core-extend/
-reference/self-review-rubric.md` as a checklist a review subagent can execute
-item-by-item, and let the global `deep-review` skill consume it.
+rubric written as prose. The proposed standalone subagent checklist did not
+land. A review subagent can use the [existing rubric](../.rulesync/rules/core-engineering.md#perform-an-adversarial-self-review)
+to check the final diff.
 
 ---
 
@@ -701,11 +712,9 @@ runner manifest so the valid set is self-documenting and cannot drift.
 Context bloat is not a one-time cleanup; it is a slow leak. Add the gates that
 make the leak visible.
 
-**7.1: `pnpm context:budget:check`.** Fails CI if resident agent context
-(`CLAUDE.md` + the frontmatter descriptions of every `.claude/skills/*`) exceeds
-a committed budget (proposal: **2,500 tokens**). Same shape as the existing
-`bundle-size` benchmark gate: a size limit on a shared resource, which this
-repo already knows how to enforce.
+**7.1: `pnpm context:budget:check`.** The proposal estimated a combined
+2,500-token limit. The implemented check measures the generated root and
+individual skill descriptions separately, as documented above.
 
 **7.2, The divergence-list link check** from Phase 2: every bullet in
 CLAUDE.md's divergence section must resolve to a heading in
