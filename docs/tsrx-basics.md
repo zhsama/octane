@@ -660,7 +660,8 @@ above. A block written inside the element styles the element's other children:
 export function Card() @{
 	<article class="card">
 		<style>
-			h2 { margin: 0; } /* the h2, not .card */
+			/* the h2, not .card */
+			h2 { margin: 0; }
 		</style>
 		<h2>Title</h2>
 	</article>
@@ -764,7 +765,8 @@ import { theme } from './theme.tsrx';
 export function Panel() @{
 	<>
 		<style apply={theme}>
-			div { color: black; } /* beats the theme's green */
+			/* beats the theme's green */
+			div { color: black; }
 		</style>
 		<div>Black, from the local rule</div>
 		<span class={theme.dark}>Purple, from the theme</span>
@@ -840,10 +842,14 @@ the end of a selector, not in the middle (`.card :global(.x) .title` is
 export function Post(props) @{
 	<>
 		<style>
-			:global(.toast) { position: fixed; }        /* → .toast: page-wide, matches anywhere */
-			.post :global(pre) { overflow-x: auto; }     /* → .post.<hash> pre: only below .post */
-			:global(.theme-dark) .post { color: white; } /* → .theme-dark .post.<hash>: under a page class */
-			.post:global(.is-open) { display: block; }   /* → .post.<hash>.is-open: a class a library toggles */
+			/* → .toast: page-wide, matches anywhere */
+			:global(.toast) { position: fixed; }
+			/* → .post.<hash> pre: only below .post */
+			.post :global(pre) { overflow-x: auto; }
+			/* → .theme-dark .post.<hash>: under a page class */
+			:global(.theme-dark) .post { color: white; }
+			/* → .post.<hash>.is-open: a class a library toggles */
+			.post:global(.is-open) { display: block; }
 		</style>
 		<article class="post">
 			<Markdown source={props.body} />
@@ -859,10 +865,14 @@ form with the scoped prefix written once:
 
 ```jsx
 <style>
-	:global { .toast { position: fixed; } body { margin: 0; } } /* → .toast { … } body { … } */
-	.post { :global { pre { overflow-x: auto; } .footnote { font-size: 0.875rem; } } } /* → .post.<hash> { pre { … } .footnote { … } } */
-	.post { :global(pre) { overflow-x: auto; } } /* → the same, selector form */
-	.post { pre { margin: 0; } } /* → .post.<hash> { pre.<hash> { … } }: both parts scoped */
+	/* → .toast { … } body { … } */
+	:global { .toast { position: fixed; } body { margin: 0; } }
+	/* → .post.<hash> { pre { … } .footnote { … } } */
+	.post { :global { pre { overflow-x: auto; } .footnote { font-size: 0.875rem; } } }
+	/* → the same, selector form */
+	.post { :global(pre) { overflow-x: auto; } }
+	/* → .post.<hash> { pre.<hash> { … } }: both parts scoped */
+	.post { pre { margin: 0; } }
 </style>
 ```
 
