@@ -50,9 +50,9 @@ pnpm test
   the tool's map and its other commands were for the one-time split.
 - [`packages/app-core`](./packages/app-core) plus the Vite, Rspack, Rsbuild, and
   deployment-adapter packages are the app and build layer.
-- The `@octanejs/*` binding packages are ports of React ecosystem libraries, one
-  package each. [`docs/bindings-status.md`](./docs/bindings-status.md) is the
-  generated per-package status table.
+- The `@octanejs/*` bindings expose upstream libraries to Octane. The
+  [generated status table](./docs/bindings-status.md) lists each binding's
+  supported surface.
 - [`examples/`](./examples) are runnable apps and Playwright regression
   fixtures, [`playground/`](./playground) is the scratch app,
   [`benchmarks/`](./benchmarks) holds the deterministic benchmark suites, and
@@ -97,12 +97,21 @@ end-to-end evidence.
   never assemble generated JavaScript as strings. Tests deep-freeze adopted
   parser ASTs, so an in-place write throws at the offending line.
 
+## Maintaining a binding
+
+For an existing binding, start with the
+[binding update workflow](./.rulesync/skills/update-bindings/SKILL.md).
+For direct upstream exports, verify the dependency, public types, and behavior
+in a consuming application. For an Octane adapter, also test the lifecycle it
+owns. A binding without validated ownership declarations keeps its existing
+evidence requirements.
+
 ## Porting a React library
 
-An `@octanejs/*` binding is a port of one pinned upstream release, not a
-lookalike written from the upstream README. Before adding or extending one, read
-[`.rulesync/skills/octane-react-library-port/SKILL.md`](./.rulesync/skills/octane-react-library-port/SKILL.md).
-The short version:
+For a new React-library port, or when copying or rewriting a React
+implementation in an existing binding, follow the
+[React port workflow](./.rulesync/skills/octane-react-library-port/SKILL.md).
+The following steps apply to the implementation being ported.
 
 - Pin an immutable upstream release and record it in `packages/<name>/UPSTREAM.md`
   (package, version, tag commit, advertised range, oracle versions).
@@ -110,9 +119,9 @@ The short version:
   Do not assume the registry tarball contains the release's source, tests,
   fixtures, snapshots, or runner configuration; fetch missing evidence from the
   tagged repository and record which artifact supplied it.
-- Vendor that release's React-facing source under `packages/<name>/upstream/`,
-  byte-exact and unpublished, and lay `src/` out to mirror it so each Octane
-  module sits where the upstream module it replaces does.
+- Keep the upstream files pinned by the copied surface's lock byte-exact and
+  unpublished under `packages/<name>/upstream/`. Mirror the upstream module
+  layout for the corresponding Octane implementation in `src/`.
 - Account for every upstream export in the `UPSTREAM.md` crosswalk: ported,
   reused verbatim from a framework-neutral core, divergence, or not applicable,
   each with evidence. An unfinished export is an explicit gap row, not silence.
@@ -127,9 +136,8 @@ first. They encode the behavior its maintainers care about, which is exactly wha
 a port has to reproduce, and they cover cases a fresh suite written against your
 own implementation will not think to check.
 
-- Run upstream's framework-neutral suites unmodified against the core the port
-  reuses. A failure there is the port breaking the core's contract, not a test
-  that needs adjusting.
+- Run the pristine upstream suite for the copied surface, then run its adapted
+  counterpart against Octane.
 - Port the React-binding suites case by case: re-author the fixtures in `.tsrx`,
   use [`@octanejs/testing-library`](./packages/testing-library) in place of
   `@testing-library/react`, keep the upstream case name, and cite the origin
@@ -173,9 +181,6 @@ shard/Node/job details in the base project metadata. Package manifests under
 Fill the remaining gaps (DOM output over event sequences, render counts, effect
 ordering, ref lifecycle, keyed reorder identity) with differential and
 Octane-only tests as the skill describes.
-
-Existing bindings predate this and are not all pinned and vendored yet. Bring one
-up to it when you next touch it.
 
 ## Tests
 

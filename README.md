@@ -254,8 +254,8 @@ Octane itself. Good places to start:
 - [Publishing libraries](https://octanejs.dev/docs/publishing-libraries): package
   all importable authored code so applications compile libraries against their
   own Octane runtime.
-- [Bindings](https://octanejs.dev/docs/bindings): the `@octanejs/*` ports of the
-  React ecosystem.
+- [Bindings](https://octanejs.dev/docs/bindings): use ecosystem libraries from
+  Octane through upstream exports, Octane adapters, and React-library ports.
 - [Framework integrations](https://octanejs.dev/docs/framework-integrations):
   use Octane with Astro, Docusaurus, or TanStack Start.
 - [React interoperability](https://octanejs.dev/docs/react-compat): use
@@ -283,8 +283,8 @@ In this repository:
 - [ReactCompat](./docs/react-compat.md): React inside Octane, including compiler
   ownership, context mapping, boundaries, SSR, and hydration; links to the
   opposite `OctaneCompat` direction.
-- [Bindings status](./docs/bindings-status.md): what each `@octanejs/*` package
-  ports, its upstream version, and its known divergences.
+- [Bindings status](./docs/bindings-status.md): the supported surface, upstream
+  version, and known divergences of each binding.
 
 ## Packages
 
@@ -312,7 +312,7 @@ generated inventory; the shape of it is:
   point onto `octane create`, and
   [`@octanejs/mcp-server`](./packages/octane-mcp-server), which exposes Octane
   docs and compile tooling to AI agents over MCP.
-- The `@octanejs/*` bindings, each an Octane port of a React library: state
+- The `@octanejs/*` bindings cover state
   (zustand, jotai, valtio, mobx, redux, redux-toolkit), data and
   routing (tanstack-query, apollo-client, tanstack-router, remix-router), UI
   (radix, base-ui, aria, shadcn, motion, dnd-kit, sonner, floating-ui, lucide),
