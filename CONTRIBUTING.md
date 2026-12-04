@@ -201,7 +201,7 @@ tests.
 
 ```bash
 pnpm test                                    # full suite
-pnpm test -- --silent=false                  # show test console output
+pnpm test --silent=false                     # show test console output
 ./node_modules/.bin/vitest run packages/octane/tests/<file>.test.ts --reporter=verbose
 ```
 
