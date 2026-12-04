@@ -1,4 +1,4 @@
-# spa-navigation bench: octane (TSRX vs JSX) vs react vs solid vs vue-vapor
+# SPA navigation benchmark
 
 What a full-page client-side navigation actually costs: tearing down one route's
 component tree and building the next one while the app shell stays mounted.
@@ -134,6 +134,7 @@ every navigation, and `benchmarks/baselines/ratios.json` guards `nav_teardown`,
 | `react/` | 5312 | React 19, `flushSync` per navigation |
 | `solid/` | 5313 | Solid 2.0, `flush()` per navigation |
 | `vue-vapor/` | 5314 | Vue 3.6 Vapor, returns `nextTick()` (no public sync flush) |
+| `inferno/` | 5328 | Inferno class state with `rerender()` per navigation |
 
 Each op mutates the DOM inside its adapter call, synchronously where the
 framework allows it; vue-vapor's returned thenable extends the timed window until
