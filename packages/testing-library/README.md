@@ -126,10 +126,10 @@ delegation. Other helpers keep native semantics:
   callback that calls **two or more base hooks directly without compilation**
   (e.g. authored outside the vite plugin) still needs explicit slot symbols:
   `useState(0, Symbol.for('a'))`.
-- **Root errors.** To observe caught errors, pass `onCaughtError` directly to
-  Octane's `createRoot` or `hydrateRoot`. To observe hydration recovery, pass
-  `onRecoverableError` to `hydrateRoot`. The testing library's `render` omits
-  these callbacks from its options.
+- **Root errors.** Pass `onCaughtError` to Octane's `createRoot` or `hydrateRoot`
+  to observe errors handled by a boundary. Both roots also accept `onUncaughtError`
+  for errors that reach the root. For hydration recovery, pass `onRecoverableError`
+  to `hydrateRoot`. The testing library's `render` options omit all three callbacks.
 - **Root mode and configuration.** Octane uses modern roots. RTL's `legacyRoot`
   and `reactStrictMode` options apply to React roots and StrictMode rendering.
   This package re-exports `configure` and `getConfig` from DOM Testing Library.
