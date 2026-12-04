@@ -70,9 +70,10 @@ Returns structured engineering gates for application, library, or
 framework-core work. Framework-core plans always require hot-path analysis,
 comparable baseline/candidate performance evidence, the maintainer core and
 performance skills, a second review of the final diff, and explicit residual
-risk reporting. In repo mode, the response also includes validation commands for
-the supplied paths. A framework-core request outside repo mode returns a blocking
-condition directing the client to configure `OCTANE_REPO_ROOT`, because the
+risk reporting. In repo mode, the response uses the same path classifier and
+validation commands as `octane_validate_plan`. A framework-core request outside
+repo mode returns a blocking condition directing the client to configure
+`OCTANE_REPO_ROOT`, because the
 required maintainer skills and repository validation are otherwise unavailable.
 
 ```json
@@ -198,15 +199,23 @@ package inventory from `docs/packages.md`. Both files have generation checks in 
 
 ### `octane_triage_paths`
 
-Classifies repository-relative paths by Octane area (compiler, core runtime,
-SSR, ecosystem binding, vite-plugin, deploy adapter, evals, website,
-mcp-server, benchmark, docs, RuleSync source).
+Classifies repository-relative paths by prefix. Some framework code falls
+through to `repo-tooling`, including `packages/octane/src/hydration/` and
+`packages/octane/src/signals/`. For changes there, identify the owning tests
+in `packages/octane/tests/` and their projects in `vitest.config.js`.
 
 ### `octane_validate_plan`
 
-Recommends validation commands for changed paths and task kind. Core task plans
-include the quick benchmark ratio gate in addition to core tests, typechecking,
-and repository-wide formatting.
+Builds a command list from the classified paths and task kind. For example, a
+`bug` plan limited to `packages/octane/src/signals/engine.ts` returns only
+`pnpm format:check`. Add the relevant tests when a path falls through.
+
+A `core` or `performance` plan, or a change under `benchmarks/`, includes
+`node benchmarks/bench.mjs --quick --ratios`. With no suite name this selects
+every suite. For local evidence, choose the suite that owns the change (list them
+with `node benchmarks/bench.mjs --list`) and run
+`node benchmarks/bench.mjs <suite> --quick --ratios`. The runner shares a lock
+across the current user's worktrees. Leave the full sweep to CI.
 
 ### `octane_scaffold_react_port`
 
