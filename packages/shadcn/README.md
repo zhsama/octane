@@ -87,7 +87,7 @@ adaptations and styling remain intact; `@octanejs/shadcn/cn` re-exports the same
 | `sidebar` | ✅ | ⛔ | ✅ |
 | `skeleton` | ✅ | ✅ | ✅ |
 | `slider` | ✅ | ✅ | ✅ |
-| `sonner` | ✅ | ⛔ | ⛔ |
+| `sonner` | ✅ | — | — |
 | `spinner` | ✅ | ✅ | ✅ |
 | `switch` | ✅ | ✅ | ✅ |
 | `table` | ✅ | ✅ | ✅ |
@@ -101,7 +101,6 @@ adaptations and styling remain intact; `@octanejs/shadcn/cn` re-exports the same
 
 | Base | Family | Reason |
 | --- | --- | --- |
-| Base UI | `sonner` | needs next-themes, which has no octane binding |
 | React Aria | `context-menu` | no counterpart in upstream’s aria base |
 | React Aria | `dropdown-menu` | no counterpart in upstream’s aria base |
 | React Aria | `hover-card` | no counterpart in upstream’s aria base |
@@ -110,7 +109,6 @@ adaptations and styling remain intact; `@octanejs/shadcn/cn` re-exports the same
 | React Aria | `progress` | no counterpart in upstream’s aria base |
 | React Aria | `select` | needs input-group |
 | React Aria | `sidebar` | no counterpart in upstream’s aria base |
-| React Aria | `sonner` | needs next-themes, which has no octane binding |
 | React Aria | `toggle-group` | no counterpart in upstream’s aria base |
 | React Aria | `tooltip` | no counterpart in upstream’s aria base |
 

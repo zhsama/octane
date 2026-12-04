@@ -30,7 +30,6 @@ const BASES = [
 // actually portable. `badge`/`breadcrumb`/`item`/`sidebar` are deliberately NOT listed — they
 // need only radix's `Slot`, and Base UI's `render` prop covers that.
 const BLOCKED = {
-	'base-ui/sonner': 'needs next-themes, which has no octane binding',
 	'react-aria/hover-card': 'no counterpart in upstream’s aria base',
 	'react-aria/menubar': 'no counterpart in upstream’s aria base',
 	'react-aria/navigation-menu': 'no counterpart in upstream’s aria base',
@@ -39,7 +38,6 @@ const BLOCKED = {
 	'react-aria/progress': 'no counterpart in upstream’s aria base',
 	'react-aria/select': 'needs input-group',
 	'react-aria/sidebar': 'no counterpart in upstream’s aria base',
-	'react-aria/sonner': 'needs next-themes, which has no octane binding',
 	'react-aria/toggle-group': 'no counterpart in upstream’s aria base',
 	'react-aria/tooltip': 'no counterpart in upstream’s aria base',
 };
