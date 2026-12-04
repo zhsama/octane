@@ -69,9 +69,9 @@ Browser journeys run in three app-level CI shards rather than inside the Vitest
 matrix. The planner keeps each application internally serial, weights its
 declared journeys and repeated execution modes, and assigns every catalog app
 to exactly one shard. Each application reports its duration to the log and the
-GitHub step summary. The protected `typecheck` context aggregates the workspace
-typecheck, static example checks, and all browser shards so the examples remain
-a single merge gate.
+GitHub step summary. The `typecheck` check covers the workspace typecheck and
+static example checks. The `examples` check reports the combined result of the
+three browser shards.
 
 The package validation job also builds Pulseboard and Wayfinder from packed
 Octane and binding tarballs in temporary consumers outside the workspace. These
