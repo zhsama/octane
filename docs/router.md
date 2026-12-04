@@ -249,8 +249,13 @@ const { html } = renderToString(RouterProvider, { router });
   request's own matches decide what runs.
 - `buildId` on both sides turns a single-flight response from another build
   into a document navigation.
-- `onError(error, { phase, routeId })` sees every `beforeLoad`, loader and
-  action error and may return an HTTP status.
+- For ordinary errors in `beforeLoad` or a loader, `onError(error, { phase, routeId })`
+  can set the status returned by `router.load()`. These phases handle `redirect`
+  and `notFound` separately. For an ordinary action error the router calls
+  `onError` and rethrows. Return `fail(status, data)` with a status of 400 or
+  higher for an expected action failure. For a native POST, the host renders
+  the document with that status. A single-flight POST returns HTTP 200 and
+  carries the route status in its JSON response.
 
 ## History
 
