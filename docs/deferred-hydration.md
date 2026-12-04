@@ -80,13 +80,14 @@ import { Hydrate } from 'octane';
 import { interaction, visible } from 'octane/hydration';
 
 export function Recommendations() @{
-	<Hydrate when={visible()}>
-		<RecommendationList />
-	</Hydrate>
-
-	<Hydrate when={interaction({ events: ['focusin', 'click'] })}>
-		<RecommendationEditor />
-	</Hydrate>
+	<>
+		<Hydrate when={visible()}>
+			<RecommendationList />
+		</Hydrate>
+		<Hydrate when={interaction({ events: ['focusin', 'click'] })}>
+			<RecommendationEditor />
+		</Hydrate>
+	</>
 }
 ```
 
