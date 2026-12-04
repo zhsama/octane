@@ -263,16 +263,18 @@ Octane skills, the bindings catalog, and the React-to-Octane bridging tools.
 ```bash
 octane mcp add            # pick from the agents it finds
 octane mcp add claude --scope project
+octane mcp add vscode --scope project
 octane mcp status
 octane mcp remove cursor
 ```
 
-Claude Code, Codex, Cursor, and VS Code are supported. Where the client ships
-its own CLI, that CLI does the writing, because it owns its config schema;
-otherwise the config file is read, merged, backed up, and rewritten, treating a
-missing or unparseable file as empty rather than failing on it. `--scope user`
-is the default; `--scope project` writes into the project so the whole team
-picks it up. Run inside an Octane checkout, it also sets `OCTANE_REPO_ROOT`.
+The default scope is `user`. Claude Code and Cursor also support `--scope project`
+for shared configuration. Codex supports only `user`, and VS Code requires
+`--scope project` to write `.vscode/mcp.json`.
+
+Octane uses the client’s CLI when available. When it writes a config file directly,
+it backs up the existing file before updating the server entry. Inside an Octane
+checkout it also sets `OCTANE_REPO_ROOT`.
 
 <h2 id="agents-and-ci">Agents and CI</h2>
 
