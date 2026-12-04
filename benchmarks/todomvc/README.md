@@ -2,7 +2,7 @@
 
 The canonical app-shaped comparison: the SAME TodoMVC (uncontrolled inputs,
 keyed filtered list, inline editing, footer/filters) implemented faithfully and
-idiomatically in seven frameworks, driven through identical Speedometer-style
+idiomatically in eight frameworks, driven through identical Speedometer-style
 scripted interactions, with the DOM verified after every timed sample.
 
 Unlike the js-framework rows suite (synthetic table churn), TodoMVC is made of
@@ -22,6 +22,7 @@ comparison: the `bundle-size` suite builds these apps too (ops prefixed
 | `vue-vapor`   | 5244 | Vapor SFC; `window.__benchFlush = () => nextTick()` (no public sync flush) |
 | `preact`      | 5261 | Preact core/hooks; native microtask commits are awaited inside the timed window |
 | `svelte`      | 5272 | Svelte 5 runes; `flushSync` commits each handler inside the timed window |
+| `inferno`     | 5321 | Inferno class state updates during native events |
 
 ## DOM contract (shared by every app)
 
