@@ -7,15 +7,14 @@ globs: .cursor/**,.cursor/environment.json
 
 These notes apply on a Cursor Cloud VM. Local machines can ignore them.
 
-- Node: the Cloud VM's default `node` is v22.14.0 (`/exec-daemon/node`), which is
-  below this repo's `engines` floor of `>=22.22.2` and only produces install
-  warnings, not errors. nvm already has the matching v22.22.2 installed, but
-  `nvm use 22.22.2` is not enough because `/exec-daemon` precedes nvm on `PATH`.
-  Prepend the nvm bin explicitly in each shell before running toolchain commands:
-  `export PATH="/home/ubuntu/.nvm/versions/node/v22.22.2/bin:$PATH"`.
-- `pnpm test` is the full suite (3,900+ tests, each also rerun through the
-  `octane-prod` compiler path) and is very heavy. Prefer targeted runs while
-  iterating: `./node_modules/.bin/vitest run <file.test.ts> --reporter=dot`.
+- Check `node --version` and `command -v node` against the root
+  `package.json` engine range. If `/exec-daemon/node` takes precedence over
+  a compatible nvm installation, prepend that installation's `bin` to
+  `PATH` in the shell that runs the toolchain.
+- `pnpm test` runs the package prechecks and root Vitest projects.
+  `octane-prod` reruns selected core runtime tests with production compiler
+  settings. While iterating, use `pnpm exec vitest run <file.test.ts>`
+  and add `--project <name>` to select one configuration.
 - Typecheck is per-project through `octane-tsc` (TypeScript 7 with the tsrx
   content mapper), e.g. `./node_modules/.bin/octane-tsc -p packages/octane/tsconfig.json`.
   Never use plain `tsc` for a program containing `.tsrx`.
@@ -23,6 +22,6 @@ These notes apply on a Cursor Cloud VM. Local machines can ignore them.
   (port 5228) and `octane-playground` are client-only and need no network.
   `hacker-news-example` dev (`node server.mjs tsrx`) fetches the live Hacker News
   API, so it depends on network egress.
-- `pnpm format:check` is repo-wide Prettier and takes ~2 min; prefer
-  `pnpm format:files [path...]` (writes) / `pnpm format:files:check [path...]`
-  scoped to your diff. Markdown is excluded from Prettier.
+- Use `pnpm format:files [path...]` to format the diff and
+  `pnpm format:files:check [path...]` to check it. The repo-wide command is
+  `pnpm format:check`. Prettier ignores `.md` files.
