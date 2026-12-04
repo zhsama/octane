@@ -18,7 +18,7 @@ import { useSortable } from '@octanejs/dnd-kit/sortable';
 import { arrayMove } from '@dnd-kit/helpers';
 import { useState } from 'octane';
 
-function Item(props) @{
+function Item(props: { id: string; index: number }) @{
   const { ref, isDragging } = useSortable({ id: props.id, index: props.index });
   <button ref={ref} data-dragging={isDragging}>{props.id as string}</button>
 }
@@ -27,9 +27,10 @@ export function App() @{
   const [items, setItems] = useState(['a', 'b', 'c']);
   <DragDropProvider
     onDragEnd={(event) => {
-      if (event.canceled || !event.operation.target) return;
-      const from = items.indexOf(event.operation.source.id as string);
-      const to = items.indexOf(event.operation.target.id as string);
+      const { source, target } = event.operation;
+      if (event.canceled || !source || !target) return;
+      const from = items.indexOf(source.id as string);
+      const to = items.indexOf(target.id as string);
       setItems(arrayMove(items, from, to));
     }}
   >
