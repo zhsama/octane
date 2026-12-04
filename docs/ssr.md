@@ -601,7 +601,8 @@ policy applies to Vite, Rsbuild, and generated Node or Web Worker servers.
   distinct prefixes.
 - Server hooks are render-only: state and reducers process bounded render-phase
   updates and expose the same current-state getter as the client, effects never
-  run, and `useSyncExternalStore` reads `getServerSnapshot`.
+  run, and `useSyncExternalStore` calls `getServerSnapshot` when supplied or
+  `getSnapshot` when it is omitted.
 - Renders are concurrency-safe: each pass saves and restores the ambient module
   state around its synchronous run, so overlapping requests cannot observe each
   other.
