@@ -1,9 +1,9 @@
 # ReactCompat Phase 0 decision record
 
-Recommendation: keep the ReactCompat experiments private while evaluating a
-maintained, version-pinned React DOM integration. The current candidate can hold a completed
-commit from one React root. It cannot yet coordinate the commit phases of Octane
-and multiple React islands, or report all escaped React suspension.
+On 2026-08-28, Phase 0 recommended keeping the prototype private while evaluating a
+version-pinned React DOM integration. The candidate could hold a completed commit
+from one React root. Coordinating commits across multiple islands and reporting
+all escaped React suspension were still open questions.
 
 This experiment changes no production Octane runtime or published exports. On
 2026-08-28, its focused suite passed **49 tests in 5 files** on Node 26.4.0,
@@ -24,9 +24,9 @@ or child key breaks the corresponding transport tests; disabling the emitted
 commit-admission guard prevents the initial-hold tests from obtaining a prepared
 candidate in both React builds. The final passing run uses restored source.
 
-## Intended API and current scope
+## Phase 0 API proposal
 
-The requested public surface remains:
+Phase 0 evaluated this proposed public surface.
 
 ```tsrx
 import { ReactCompat } from 'octane/react';
@@ -39,7 +39,8 @@ function App() @{
 }
 ```
 
-That export is **not implemented or published**. The authoring fixture imports
+Today's `octane/react` exports `ReactCompat`. The [React compatibility guide](../../docs/react-compat.md)
+describes its public API. The Phase 0 authoring fixture imports
 its private [`stock-root-bridge.ts`](../../packages/octane/tests/react-compat-spike/stock-root-bridge.ts).
 It uses existing `descriptorChildren` transport to snapshot one component's
 type, props, key, and ref, then renders it through real React. Its tests cover
