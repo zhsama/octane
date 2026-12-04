@@ -152,8 +152,9 @@ terminal: in a pipe or under `CI`, init uses the stable TypeScript default while
 other missing answers are errors naming the flag that would have supplied them,
 never a hang.
 
-Exit codes: `0` success, `1` command failure, `2` usage error, `3` doctor found
-error-severity problems.
+The CLI exits with `0` on success, `1` on command failure, and `2` on a usage
+error. `doctor` exits with `3` for error-severity findings. `analyze` exits
+with `3` for non-preview errors, or for non-preview warnings with `--strict`.
 
 ## `octane mcp add`
 

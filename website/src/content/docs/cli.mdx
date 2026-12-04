@@ -295,7 +295,10 @@ Exit codes are fixed:
 | `0`  | Success                                  |
 | `1`  | The command ran and failed               |
 | `2`  | Usage error: unknown flag, missing input |
-| `3`  | `doctor` found error-severity problems   |
+| `3`  | `doctor` or `analyze` reported a problem |
+
+`doctor` exits with `3` for error-severity findings. `analyze` exits with `3` for
+non-preview errors, or for non-preview warnings with `--strict`.
 
 `octane info` prints the environment and project details worth pasting into a
 bug report.
