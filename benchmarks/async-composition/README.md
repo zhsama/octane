@@ -74,7 +74,7 @@ node benchmarks/bench.mjs async-composition
 node benchmarks/bench.mjs --quick async-composition
 ```
 
-The unified runner production-builds and boots both fixtures. It writes
+The unified runner builds and starts the Octane, React, and Inferno fixtures. It writes
 machine-readable output to `benchmarks/results/async-composition.json`.
 
 ## Initial result (2026-07-16)
