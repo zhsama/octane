@@ -1257,6 +1257,7 @@ unsupported because an HTML parser moves a `<div>` out of foreign content before
 hydration. The exact permanent-static form described above is wrapper-free and
 inherits its HTML, SVG, or MathML parser namespace.
 
-For the proposed next step—omitting an inert page shell while independently
-hydrating its live islands—see [Static shells and independently hydrated islands](./hydration-islands-plan.md).
-That design is not a shipped hydration mode.
+A Vite render route can opt into [islands-only hydration](./ssr.md#islands-only-routes)
+to keep its inert shell out of the client module graph. The build checks that
+the shell's interactive work belongs to independent islands. Automatic shell
+removal is tracked in the [hydration plan](./hydration-islands-plan.md).

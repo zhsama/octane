@@ -2,7 +2,8 @@
 
 Status: independent and deferred hydration, renderer-free island activation, and
 an explicit islands-only route mode for the Vite integration are implemented;
-automatic shell removal remains proposed. Updated against `main @ c988ad10a` on 2026-09-18, after [#1069](https://github.com/octanejs/octane/pull/1069).
+automatic shell removal remains proposed. The original 2026-09-18 checkpoint was
+`main @ c988ad10a`, after [#1069](https://github.com/octanejs/octane/pull/1069).
 [Issue #1118](https://github.com/octanejs/octane/issues/1118) tracks the remaining
 client-JavaScript reduction work, and [issue #1514](https://github.com/octanejs/octane/issues/1514)
 tracks renderer-free island activation ([progress](#renderer-free-island-activation-1514)).
@@ -14,15 +15,16 @@ The public API is documented in [deferred hydration](./deferred-hydration.md).
 | --- | --- | --- |
 | Ordinary split `<Hydrate>` | [Compiler extraction](../packages/octane/src/compiler/hydrate-boundaries.js) creates reproducible child entries and can move exclusively owned private declarations into them. | Activation remains parent-first. Its live client capture array can contain callbacks, refs, promises, or DOM nodes; it is not a server serializer. |
 | `<Hydrate independent>` | Compiler-proven standalone entries, [per-instance JSON sidecars](../packages/octane/src/independent-hydration-protocol.ts), deterministic ID namespaces, boundary-local seeds, signal identities, and stylesheet URLs. Vite and Rspack emit matching build manifests. | Requires splitting and supported captures. Parent-owned lifecycle values and unsupported initializers fail compilation; request-time data must pass the codec. |
-| Independent-island bootstrap | [Sidecar discovery](../packages/octane/src/hydration/independent-island.ts), incremental/streamed registration, early native intent capture, stylesheet loading before activation, replay, and pause/resume/disposal. | Captured interactions drive pre-root activation; ordinary visibility, idle, media, and custom strategy drivers are absent. The generated activator in [the client runtime](../packages/octane/src/runtime.ts) still calls `hydrateRoot` and loads the renderer. |
+| Independent-island bootstrap | [Sidecar discovery](../packages/octane/src/hydration/independent-island.ts), incremental/streamed registration, early native intent capture, stylesheet loading before activation, replay, and pause/resume/disposal. | The bootstrap supports `load()`, `interaction()`, `idle()`, `visible()`, and `media()`. `never()` stays dormant. Independent islands require a serializable built-in strategy. See [independent hydration](./deferred-hydration.md#independent). |
 | Compiled DOM bindings | [Renderer-free presentation](./deferred-hydration.md#compiled-presentation-on-existing-dom), including supported structural views, direct and subscribed signal reads, `@try`, mount-only effects, controls, events, and cleanup. | Opted in through `'use dom bindings'`. Independent Hydrate selects this tier automatically for a prop-less imported zero-argument view. |
 | Permanent-static Hydrate | The exact `<Hydrate split={false} when={never()}>` form erases its client subtree and exclusively owned private declarations, preserves its server range, and reserves skipped IDs. | A static leaf in the hydration ownership tree: ordinary nested boundaries become inert, and an independent descendant fails with `OCTANE_HYDRATE_INDEPENDENT_STATIC_PARENT`. |
 | App bootstrap | [The generated client entry](../packages/app-core/src/codegen.js) registers independent islands before loading the route, layout, and configured root boundaries. A `hydrate: 'islands'` route boots from a second, renderer-free entry instead. | The full entry still imports the route module and calls `hydrateRoot` for the complete composed root. The islands entry is Vite-only and requires an author opt-in checked at build time. |
 
 Independent activation does not need to evaluate or hydrate the lexical parent.
-This separates module and DOM ownership. The island still loads the renderer and
-any imports its extracted entry needs. Likewise,
-registering islands alongside whole-root hydration does not delete shell bytes.
+An eligible zero-argument binding view adopts its server DOM directly. Other
+islands load the renderer with their own entry. On a full-hydration route the
+bootstrap also loads the shell to hydrate the composed root. On a Vite
+[islands-only route](./ssr.md#islands-only-routes), the browser receives the shell HTML and skips its client module.
 
 The sidecar and early receiver already cover much of this note's original
 protocol proposal. Captures use the allowlisted data codec; ordinary live capture
@@ -237,5 +239,5 @@ note.
 
 - [x] An agent updated this note from the compiler, client/server runtimes,
       independent-island bootstrap, and app entry generator at the checkpoint
-      above. Proposed static-shell modes remain unimplemented; retained
-      export-loading measurements describe a rejected isolated experiment.
+      above. The export-loading measurements describe a rejected experiment.
+      The implemented baseline records the subsequent islands-only Vite mode.

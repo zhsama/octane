@@ -46,11 +46,12 @@ document's hydration protocol marker does not validate the build of a fragment
 inserted into it.
 
 Subtrees can defer activation through [`<Hydrate>`](./deferred-hydration.md),
-including native interaction capture and replay. `independent` boundaries can
-activate without evaluating or hydrating their lexical parent, but their
-activation still uses `hydrateRoot` and the renderer. The generated app bootstrap
-also hydrates the composed root; an islands-only route that omits the shell's
-client graph remains [proposed](./hydration-islands-plan.md).
+including native interaction capture and replay. An `independent` boundary can
+activate before its lexical parent. An eligible `'use dom bindings'` view adopts
+its DOM without loading the renderer. Other islands load the renderer for their
+own subtree. The default app bootstrap hydrates the composed root. A Vite route
+can opt into [islands-only hydration](#islands-only-routes) to skip loading and
+hydrating the shell on the client.
 
 If another renderer or an independent stream owns part of the server-rendered
 DOM, use a permanent-static `<Hydrate split={false} when={never()}>` boundary to
@@ -706,8 +707,8 @@ export default defineConfig({
 });
 ```
 
-The shell's module, its layout, and the renderer never load in the browser. The
-islands entry captures early input, joins streamed signals and the document
+The islands entry skips the shell's module, its layout, and the renderer. It
+captures early input, joins streamed signals and the document
 lifecycle, registers the page's independent islands, and then runs
 `router.preHydrate`. The shell's CSS still ships with the route; its page chunk is
 not preloaded. An island whose only child is a zero-argument
