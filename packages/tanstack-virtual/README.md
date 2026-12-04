@@ -76,10 +76,10 @@ called while a flush is already on the stack — e.g. a scroll dispatched from
 inside a click handler — degrades to a plain call drained by the ambient
 flush, so the update lands at that flush's boundary instead of nested.
 
-octane keys hooks by a compiler-injected per-call-site `Symbol`, appended as
-the last argument of every `use*` call. The hooks here forward that slot into
-their composed base hooks, so two virtualizers in one component stay
-independent, exactly like in React.
+Ordinary custom hooks receive the arguments you pass. This binding opts into
+`octane.hookSlots.manual`, so its implementation also receives the caller's
+slot. Each virtualizer derives slots for its reducer, refs, and layout effects.
+Two virtualizer calls in one component keep independent state.
 
 ## Status
 

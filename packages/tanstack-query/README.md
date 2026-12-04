@@ -56,10 +56,10 @@ The whole `@tanstack/react-query` surface is bound. The separate companion packa
 
 ## How it works
 
-octane keys hooks by a compiler-injected per-call-site `Symbol`, appended as the last
-argument of every `use*` call. The binding's hooks compose several base hooks
-(`useState` for the observer, `useSyncExternalStore` to subscribe, `useEffect` for
-option changes), so each forwards a distinct sub-slot derived from the one it receives.
+Octane tracks ordinary custom hooks by call site and preserves the arguments you
+pass. This binding opts into `octane.hookSlots.manual`, so its implementation
+also receives the caller's slot. A query derives separate slots for its observer
+state, store subscription, and effects.
 `QueryClientProvider` is a component (it renders a context Provider + a mount effect),
 so it's authored in `.tsrx`.
 

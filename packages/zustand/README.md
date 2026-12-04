@@ -44,15 +44,13 @@ function BearCounter() @{
 
 ## How it works
 
-octane keys hooks by a compiler-injected per-call-site `Symbol`, appended as the last
-argument of every `use*` call. A custom hook is just a wrapper that **forwards** that
-slot to the base hook it composes — which is all `useStore` does. Because the slot is
-per-call-site, `useBearStore(a)` and `useBearStore(b)` in one component (or the same
-hook used twice) stay independent, exactly like in React.
+Name your bound hook `useBearStore` (or another `use*` name) so the compiler
+recognizes each call site. Calls to `useBearStore(a)` and `useBearStore(b)` in
+one component have independent subscriptions.
 
-> **Naming matters.** The hook you call must follow the `use*` convention (`const
-> useBearStore = create(...)`) so the compiler recognises it and injects the slot —
-> this is the same `use*`-is-reserved-for-hooks rule React uses.
+Ordinary custom hooks receive the arguments you pass. This binding opts into
+`octane.hookSlots.manual`, so its implementation also receives the caller's
+slot. `useStore` forwards that slot to `useSyncExternalStore`.
 
 ## Selecting object slices — `useShallow`
 
