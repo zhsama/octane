@@ -70,10 +70,15 @@ export function SeparatorVertical() @{
 	<Separator orientation="vertical" className="sep" />
 }
 
-// render-prop ELEMENT form — the separator's props (role/aria/data-*) are cloned onto
-// a user-supplied <hr/>, external className concatenates.
+// A render function that returns a user-supplied <hr/> with the separator's props
+// (role/aria/data-*) spread onto it; the external className concatenates.
 export function SeparatorRenderElement() @{
 	<Separator className="sep" render={(props) => <hr {...props} data-user="1" />} />
+}
+
+// An element passed as `render`, which Octane rejects (Octane only).
+export function SeparatorElementRender() @{
+	<Separator render={(<hr />) as never} />
 }
 
 // render-prop FUNCTION form — the callback receives merged props and returns JSX.
@@ -803,6 +808,65 @@ export function PopoverHoverCloseDelay() @{
 	</div>
 }
 
+// Popover whose `openOnHover` changes after mount: the trigger's hover listeners must follow it.
+export function PopoverHoverToggle(props: { openOnHover: boolean }) @{
+	const hostRef = useRef(null);
+	<div>
+		<div ref={hostRef} class="pop-host" />
+		<Popover.Root>
+			<Popover.Trigger
+				className="pop-trigger"
+				openOnHover={props.openOnHover}
+				delay={0}
+				closeDelay={0}
+			>
+				Open
+			</Popover.Trigger>
+			<Popover.Portal container={hostRef}>
+				<Popover.Positioner className="pop-positioner">
+					<Popover.Popup className="pop-popup">
+						<Popover.Close className="pop-close">Close</Popover.Close>
+					</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
+	</div>
+}
+
+// An open Popover whose portal container switches between two hosts.
+export function PopoverContainerSwitch(props: { second: boolean }) @{
+	const firstRef = useRef(null);
+	const secondRef = useRef(null);
+	<div>
+		<div ref={firstRef} class="host-first" />
+		<div ref={secondRef} class="host-second" />
+		<Popover.Root defaultOpen>
+			<Popover.Trigger className="pop-trigger">Open</Popover.Trigger>
+			<Popover.Portal container={props.second ? secondRef : firstRef}>
+				<Popover.Positioner className="pop-positioner">
+					<Popover.Popup className="pop-popup">Content</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
+	</div>
+}
+
+// An open, non-modal Popover whose portal node takes its `id` from a prop.
+export function PopoverPortalId(props: { portalId: string }) @{
+	const hostRef = useRef(null);
+	<div>
+		<div ref={hostRef} class="pop-host" />
+		<Popover.Root defaultOpen>
+			<Popover.Trigger className="pop-trigger">Open</Popover.Trigger>
+			<Popover.Portal container={hostRef} id={props.portalId}>
+				<Popover.Positioner className="pop-positioner">
+					<Popover.Popup className="pop-popup">Content</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
+	</div>
+}
+
 // Dialog.Viewport — the scrollable positioning container between the portal and the popup.
 // It carries role="presentation", `hidden` while unmounted, and the nested/open state attributes.
 export function DialogViewportOpen() @{
@@ -1438,6 +1502,37 @@ export function MenuSubmenuInteractive() @{
 	</div>
 }
 
+// Menu with a two-item submenu, for keyboard navigation inside the submenu.
+export function MenuSubmenuKeyboard() @{
+	const hostRef = useRef(null);
+	<div>
+		<div ref={hostRef} class="menu-host" />
+		<Menu.Root modal={false}>
+			<Menu.Trigger className="menu-trigger">Open menu</Menu.Trigger>
+			<Menu.Portal container={hostRef}>
+				<Menu.Positioner className="menu-positioner">
+					<Menu.Popup className="menu-popup">
+						<Menu.Item className="menu-item">Cut</Menu.Item>
+						<Menu.SubmenuRoot>
+							<Menu.SubmenuTrigger className="menu-subtrigger" openOnHover={false}>
+								Share
+							</Menu.SubmenuTrigger>
+							<Menu.Portal container={hostRef}>
+								<Menu.Positioner className="submenu-positioner">
+									<Menu.Popup className="submenu-popup">
+										<Menu.Item className="submenu-item submenu-email">Email</Menu.Item>
+										<Menu.Item className="submenu-item submenu-message">Message</Menu.Item>
+									</Menu.Popup>
+								</Menu.Positioner>
+							</Menu.Portal>
+						</Menu.SubmenuRoot>
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	</div>
+}
+
 // Menubar (CLOSED) — a CompositeRoot of Menu.Triggers sharing one FloatingTree. The `menubar` arm
 // of Menu's parent union, transcribed in stage 1 and inert until now, makes each trigger render as
 // a CompositeItem with `role="menuitem"` instead of a standalone button.
@@ -1534,6 +1629,13 @@ export function ContextMenuInteractive() @{
 			</ContextMenu.Portal>
 		</ContextMenu.Root>
 	</div>
+}
+
+// ContextMenu that can be disabled after mount (Octane only).
+export function ContextMenuToggleDisabled(props: { disabled: boolean }) @{
+	<ContextMenu.Root disabled={props.disabled}>
+		<ContextMenu.Trigger className="ctx-trigger">Right click me</ContextMenu.Trigger>
+	</ContextMenu.Root>
 }
 
 // Menubar (interactive) — for behavior tests: pressing a trigger opens its menu, and the sibling

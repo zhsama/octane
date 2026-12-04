@@ -69,6 +69,9 @@ hydration, focus, keyboard, portal, and identity regressions also pass.
 
 - Host callbacks receive native DOM events; text edits use `onInput`.
 - Refs are ordinary props, including callback cleanup and composed refs.
+- `render` takes only a function. An element throws an error that names the function form,
+  because cloning it needs `isValidElement` and `cloneElement`, which Strong mode rejects.
+  `mergeProps(props, { ... })` gives a render function the element form's merge.
 - Octane does not replay mount effects or render functions in Strict Mode.
 - React Server Components and the private Flight format are unsupported.
 - Object styles are preserved through Base UI composition; CSS text is rejected.
@@ -103,17 +106,21 @@ modules declared so far under `"octane": { "strong": [...] }`. Every declared mo
 under Strong in consumer builds. The list is import-closed: no declared module imports a
 non-Strong module of this package.
 
-These modules, and every module that imports one of them, stay out of the declaration for now:
+Every module with no Strong errors whose imports are all Strong is declared, whichever family
+it belongs to. The modules that still have Strong errors stay out until their own PRs fix them,
+and so does every module that imports one of them:
 
-| Module | Why it is not Strong yet |
-| --- | --- |
-| `src/internals/useRenderElement.tsrx` | It supports element-form `render`, which needs `isValidElement` and `cloneElement`. Function-form `render` replaces it in a later phase. |
-| `src/utils/popups/popupStoreUtils.ts` | Strong accepts its hover `flushSync` (octanejs/octane#3277), but three explicit dependency arrays still fail `OCTANE_STRONG_EXPLICIT_DEPENDENCIES`: the compiler cannot prove them equal to the inputs their callbacks read. Trigger re-registration also re-runs on `store` and `triggerId` (line 373). The store sync spreads `Object.values(stateUpdates)` (line 384). The implicit active-trigger effect re-runs on subscribed store values that it reads through `store.state` and `store.context` (line 528). |
-| `src/number-field/scrub-area/NumberFieldScrubArea.tsrx` | Strong accepts its pointer-down `flushSync` (octanejs/octane#3277), but the effect that attaches the window `pointermove` and `pointerup` listeners still fails `OCTANE_STRONG_EXPLICIT_DEPENDENCIES`: the compiler cannot prove its explicit array equal to the inputs the callback reads (line 246). |
+| Area | Modules | What is left |
+| --- | --- | --- |
+| Anchor positioning | `internals/useAnchorPositioning.ts` | The lazy flip copies the rendered side into state from a layout effect. Every positioner imports it, so the positioners wait on this row. |
+| Collapsible | `collapsible/panel/useCollapsiblePanel.ts` | Its layout effects write temporary styles, measure, and restore them across commits, which needs a redesign. |
+| Toast | `toast/root/ToastRoot.tsrx`, `ToastViewport.tsrx`, `ToastProvider.tsrx`, `toast/utils/*` | The height recalculation commits through `flushSync` from observer callbacks, and the viewport maps JSX. |
+| Popup families | Menu, Select, Combobox, Autocomplete, Navigation Menu, and Drawer components | Explicit arrays, effect state updates, and keyed lists. |
 
-`src/utils/usePopupViewport.tsrx` and `src/floating-ui-react/hooks/useFloating.ts` also keep
-upstream's `useIsoLayoutEffect`. Each has an effect that must run after every commit, which has
-no Strong form apart from `null` dependencies.
+`src/utils/usePopupViewport.tsrx` also keeps upstream's `useIsoLayoutEffect` for an effect that
+must run after every commit. Strong rejects `null` dependencies, so that effect needs another form
+before the module is declared. `useFloating` had the same kind of effect, which wrote its context
+into the floating tree after every commit; the tree now keeps each node's context by id instead.
 
 ## Export surface
 
