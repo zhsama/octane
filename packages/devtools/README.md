@@ -7,8 +7,8 @@ streamed over `@tanstack/devtools-event-client` from a dev-only runtime hook.
 ## Installation
 
 ```bash
-npm install @octanejs/devtools
-pnpm add @octanejs/devtools
+npm install @octanejs/devtools @octanejs/tanstack-devtools
+pnpm add @octanejs/devtools @octanejs/tanstack-devtools
 ```
 
 ## Usage
