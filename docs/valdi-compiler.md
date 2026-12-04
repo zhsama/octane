@@ -213,8 +213,9 @@ The base `useState` contract requires a value/setter pair, while
 Adapters may return a third member from the base call too. Omitted initializers
 retain `undefined`, including compiler-padded and tuple-spread calls. `__methodDep`
 returns an opaque dependency identity, which can be a receiver, member value, or
-sentinel. Continue checking authored source with `octane-tsc`; stateful writer
-setters do not independently validate all props for the current component.
+sentinel. Check authored source with the app's typecheck script. A project
+created by the Octane CLI uses `tsrx-tsc --noEmit -p tsconfig.json`. Stateful
+writer setters do not independently validate all props for the current component.
 
 Publication is checked against the actual Octane tarball with strict Bundler,
 NodeNext, and Node10 consumers using only the ES2020 library. The executable

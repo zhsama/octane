@@ -27,7 +27,10 @@ their erasure and runtime lowering. Component props retain their declared types,
 including contextual function types on variable bindings and `as`/`satisfies`
 constraints. The generated writer or SSR body determines the lowered result type.
 
-Use `octane-tsc` to check authored source. Generated web code includes private
+Check the authored source with the app's typecheck script. Projects created by
+the Octane CLI use `tsrx-tsc --noEmit -p tsconfig.json` from
+`@tsrx/typescript-plugin`. The Octane repository uses its private `octane-tsc`
+command for its own typechecks. Generated web code includes private
 runtime parameters, DOM navigation, and capture environments that do not exist
 in the source. These receive compiler-owned types; opaque environments and
 template paths may use `any`. TypeScript output does not reconstruct every
@@ -47,8 +50,8 @@ indentation so multiline annotation blocks retain their exact authored text.
 The result uses the existing single print and source map, with the authored file
 as its one source and with `sourcesContent` included. TypeScript does not
 automatically consume this input map: the build host must compose it with the
-downstream TypeScript emit map for authored stack-trace locations. Source checking
-through `octane-tsc` already reports diagnostics against the authored file.
+downstream TypeScript emit map for authored stack-trace locations. The source
+typecheck already reports diagnostics against the authored file.
 
 ## Build integrations
 
