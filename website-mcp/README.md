@@ -48,7 +48,7 @@ remote surface.
 
 ```bash
 pnpm --filter website-mcp dev        # dev SSR on http://localhost:5180
-pnpm --filter website-mcp test       # content/search/tool tests + built-handler e2e
+pnpm --filter website-mcp test       # website-mcp-unit and website-mcp-integration
 ```
 
 ## Build & preview

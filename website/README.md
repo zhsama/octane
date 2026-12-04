@@ -8,7 +8,7 @@ still uses `@octanejs/mdx` with Shiki highlighting at build time.
 
 ```bash
 pnpm --filter website dev        # streaming dev SSR on http://localhost:5179
-pnpm exec vitest run --project website # route and browser smoke tests
+pnpm exec vitest run --project website-unit --project website-integration
 ```
 
 ## Build & preview
