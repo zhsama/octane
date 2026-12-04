@@ -248,9 +248,11 @@ This is the fast-first-paint story, and it works the way React's does.
 streams) flush a **shell** immediately: the full page, with `@pending` fallbacks
 standing in for anything still suspended, so the browser paints without waiting
 on your slowest data. Each Suspense boundary then streams in out of order as its
-data settles, as a hidden segment plus a small inline swap script. When the
-client hydrates, `hydrateRoot` adopts the swapped-in DOM byte for byte, including
-per-boundary `use()` seeds, so there is no re-render and no flash.
+data settles, as a hidden segment plus a small inline swap script. During
+hydration, the client runs the components and adopts the matching DOM. A
+compiler-owned request factory can reuse a matching `use()` seed and skip
+the client request. If the server cannot finish a boundary, or a client update
+reaches it before its segment arrives, the client renders that boundary.
 
 ```ts
 // entry-server.ts (Node)
