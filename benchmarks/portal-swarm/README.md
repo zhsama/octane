@@ -37,6 +37,7 @@ benchmarks/portal-swarm/
 ├── vue-vapor/     # Vite app, dev :5181 (Vue 3.6 Vapor, VaporTeleport)
 ├── preact/       # Vite app, dev :5268 (preact/compat createPortal)
 ├── svelte/       # Vite app, dev :5279 (Svelte attachment portal pattern)
+├── inferno/      # Vite app, dev :5332 (Inferno createPortal)
 ├── run.mjs        # Playwright harness — gates + timings
 ├── package.json   # umbrella: `pnpm bench`
 └── README.md
