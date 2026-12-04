@@ -66,15 +66,16 @@ mixing the inverse transition into the result. This matches UIbench's default
 JavaScript-time mode; it does not request style/layout/paint timing. React uses
 React 19, `flushSync`, and the repository's production React Compiler
 integration. Preact uses native hooks and keyed JSX; its queued microtask commit
-is awaited inside the timing window. Solid uses the pinned Solid 2 beta
-production renderer, keyed `createStore`/`reconcile`, and `flush()`; private
-copies of both Solid endpoints are prepared outside the timer so reconciliation
-cannot mutate shared workload snapshots. Vue uses the production Vue Vapor 3.6
+is awaited inside the timing window. Both Solid 2.0 targets use `flush()`.
+`solid` passes each immutable snapshot directly to a signal. `solid-reconcile`
+applies `reconcile(next, 'id')` to a store. It clones the before and after
+snapshots together before timing, preserving shared references across the two
+copies. Vue uses the production Vue Vapor 3.6
 renderer, a keyed `v-for`, and an awaited `nextTick()` inside the timing window.
 Ripple uses the production `.tsrx` compiler, a tracked snapshot, keyed `@for`
 blocks, and `flushSync`. Inferno uses its native class state and public
 `rerender()` flush. Octane uses the production `.tsrx` compiler and `flushSync`.
-All seven previews send COOP/COEP headers, and the harness rejects a page that
+All eight previews send COOP/COEP headers, and the harness rejects a page that
 is not cross-origin isolated, so sub-millisecond cases retain the browser's
 high-resolution timer rather than collapsing to 0.1 ms buckets.
 
@@ -91,12 +92,14 @@ node benchmarks/bench.mjs --quick uibench
 node benchmarks/bench.mjs uibench
 ```
 
-Standalone, after starting the production previews:
+For a standalone run, build the fixtures, start each preview in its own terminal,
+and run the harness from the repository root.
 
 ```bash
 pnpm --filter octane-tsrx-uibench-bench build
 pnpm --filter react-uibench-bench build
 pnpm --filter solid-uibench-bench build
+pnpm --filter solid-reconcile-uibench-bench build
 pnpm --filter preact-uibench-bench build
 pnpm --filter vue-vapor-uibench-bench build
 pnpm --filter ripple-uibench-bench build
@@ -104,6 +107,7 @@ pnpm --filter inferno-uibench-bench build
 pnpm --filter octane-tsrx-uibench-bench preview # :5315
 pnpm --filter react-uibench-bench preview       # :5316
 pnpm --filter solid-uibench-bench preview       # :5317
+pnpm --filter solid-reconcile-uibench-bench preview # :5340
 pnpm --filter preact-uibench-bench preview      # :5318
 pnpm --filter vue-vapor-uibench-bench preview   # :5319
 pnpm --filter ripple-uibench-bench preview      # :5322
