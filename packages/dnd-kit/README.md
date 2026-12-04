@@ -8,8 +8,8 @@ on the official upstream core.
 ## Installation
 
 ```sh
-npm install @octanejs/dnd-kit
-pnpm add @octanejs/dnd-kit
+npm install @octanejs/dnd-kit @dnd-kit/helpers
+pnpm add @octanejs/dnd-kit @dnd-kit/helpers
 ```
 
 ```tsrx
