@@ -2,9 +2,10 @@
 
 Status: **experimental executable client architecture**
 
-This document defines the implemented renderer seam intended for
-`@octanejs/three` and, later, a ByteDance Lynx/native renderer. It is
-deliberately narrower than a general rewrite of Octane's client runtime. The
+This document describes the renderer interface used by `@octanejs/three` and
+the [private Lynx renderer](../packages/lynx/README.md). Its
+[Rspeedy plugin](../packages/rspeedy-plugin-octane/README.md) builds the
+background- and main-thread entries for the native app. The
 existing DOM compiler and runtime remain the production renderer; the
 universal path is a separate compiler target and runtime module until non-DOM
 evidence justifies sharing more machinery.
@@ -69,8 +70,8 @@ The current implementation does **not**:
 - embed React Reconciler or claim complete React Three Fiber, Drei, native, or
   WebGPU parity;
 - replace or generalize the DOM compiler/runtime;
-- implement a Lynx runtime, Rspeedy integration, or a production worker/native
-  host adapter beyond the proving message channel;
+- provide a public, production-supported Lynx or Rspeedy package. The private
+  native integration tracks its [release gates](../packages/lynx/README.md#current-decision);
 - define renderer-neutral style sheets, assets, layout measurement, live host
   serialization/adoption, or cross-renderer portal targets;
 - project a universal child suspension or DOM-owner Activity state across a
@@ -876,10 +877,10 @@ interface UniversalAsyncCommitTransport<Container> {
 }
 ```
 
-Three can omit a transport and mutate its scene graph synchronously. A future
-Lynx driver may serialize the ordered batch, coalesce platform messages, or
-hand it to another thread. Legacy transports preserve the synchronous prepared
-token. An asynchronous transport instead returns a token whose `apply()` takes
+Three can omit a transport and mutate its scene graph synchronously. The
+[Lynx background transport](../packages/lynx/src/core/transport.ts) encodes
+ordered host work for the main thread and waits for acknowledgement. Legacy
+transports preserve the synchronous prepared token. An asynchronous transport instead returns a token whose `apply()` takes
 an acknowledgement callback and returns a completion promise. It deliberately
 does not receive the synchronous `prepareLocally` closure: a local token would
 introduce a second, conflicting acceptance point beside the remote
@@ -1588,8 +1589,8 @@ resource lifetime, scheduling, and delivery behavior first.
 
 ### Phase 3: transport and Lynx/native proof
 
-Use Rsbuild/Rspeedy as the bundler path but preserve the same renderer resolver.
-The structured-clone command schema, root/version sequencing, acknowledgement,
+The private Rspeedy plugin provides this bundler path for Lynx. The
+structured-clone command schema, root/version sequencing, acknowledgement,
 pre-/post-accept failure split, native-style event delivery, and layout
 visibility point now have an executable loopback proof. A Lynx/native package
 must apply that contract to platform visibility and collection capabilities and
