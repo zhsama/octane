@@ -114,9 +114,11 @@ Two regression layers sit beyond the `octane` project:
   `process.env.OCTANE_TEST_COMPILE_MODE === 'prod'`. `compiler/` is excluded:
   those suites choose their own compile options, so a second run would
   reproduce the first exactly.
-- **`website/tests/ssr-hydration.e2e.test.ts`** boots the real Vite dev server
-  and the production `octane-preview` server and drives every route in headless
-  Chromium, failing on hydration-mismatch warnings or page errors.
+- **`website/tests/ssr-hydration.e2e.test.ts`** starts the Vite dev server and
+  checks for hydration-mismatch warnings and page errors in Chromium. The
+  website project's `globalSetup` serves the production Nitro build with
+  `vite preview`. The production cases check for page errors and exercise
+  rendered routes, client navigation, and playground interactions.
 
 ## No DOM writes during render
 
