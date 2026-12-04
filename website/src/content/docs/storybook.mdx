@@ -135,7 +135,10 @@ documentation is not part of this recipe, so React docgen is disabled.
 
 <h2 id="check-and-build">Check and build</h2>
 
-Typecheck programs containing `.tsrx` with `octane-tsc`. The example's
+In your own Storybook project, run `tsrx-tsc --noEmit -p tsconfig.json` from
+`@tsrx/typescript-plugin` to check `.tsrx` files. The repository example runs its
+private `octane-tsc` wrapper through `pnpm --filter storybook-example typecheck`.
+Its
 [TypeScript configuration](https://github.com/octanejs/octane/blob/main/examples/storybook/tsconfig.json)
 keeps React JSX typing and native Octane prop checking without casts or ambient
 `declare module '*.tsrx'` shims.
