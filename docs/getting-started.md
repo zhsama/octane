@@ -193,7 +193,9 @@ const root = createRoot(document.getElementById('root')!);
 root.render(App, { title: 'Hello world!' });
 ```
 
-`root.render(<App />)` works too. The first `render()` mounts synchronously.
+`root.render(<App />)` works too. A direct, urgent first `render()` normally
+commits before returning. Calling it inside `startTransition` queues the mount.
+If a component suspends, its content can appear on a later retry.
 
 ## Server render and hydrate
 
