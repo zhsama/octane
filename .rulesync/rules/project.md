@@ -87,8 +87,8 @@ Octane looks like React but differs deliberately. Check
   `forwardRef`.
 - `lazy()` also accepts a bare component, and Suspense/ViewTransition may be
   wrapped in it.
-- The first `root.render()` mounts synchronously, and `root.render(App, props)`
-  is supported alongside `root.render(<App />)`.
+- A direct urgent first mount is normally synchronous. `startTransition` queues
+  it. Roots accept both `render(App, props)` and `render(<App />)`.
 - No class components, Server Components, StrictMode double-invoke, or legacy
   `ReactDOM.render` roots.
 

@@ -142,10 +142,11 @@ The final DOM and survivor node identity are guaranteed identical to React; the
 set of physically moved nodes is not. Tests asserting which nodes moved will
 diverge; tests asserting final order and identity will pass.
 
-## Synchronous first root mount and root API extensions
+## First root mount and root API extensions
 
-The first `root.render()` mounts synchronously, so render-then-unmount in one
-outer batch can expose intermediate DOM that React's concurrent root elides.
+A direct, urgent first `root.render()` normally commits before it returns, so
+render-then-unmount in one outer batch can expose intermediate DOM. Calling
+`startTransition(() => root.render(App, props))` queues the first mount.
 `root.render(App, props)` is supported alongside `root.render(<App />)`. A root
 whose managed DOM was externally removed unmounts safely instead of throwing
 the browser's incidental `NotFoundError`.

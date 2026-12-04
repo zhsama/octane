@@ -1985,14 +1985,17 @@ A document root replaces the document shell when its output does not contain
 passed to another `createRoot` call. Update the existing document root or render
 a complete document shell first.
 
-The first `root.render()` mounts synchronously. React's concurrent root queues
-its initial mount, so a render followed by an unmount in the same surrounding
-batch exposes no intermediate DOM there; Octane may expose the mounted DOM
-before its synchronous unmount leaves the same empty final state.
+A direct, urgent first `root.render()` normally commits before it returns. For
+a component that renders content immediately, a render followed by an unmount
+in one outer batch can therefore expose the intermediate DOM. React's
+concurrent root queues its initial mount. Wrapping the first Octane render in
+`startTransition` also queues the mount. A component that suspends can delay
+its content until a retry.
 
 ```tsx
-root.render(App, props);
-console.log(container.firstChild !== null); // true
+const root = createRoot(container);
+root.render(() => <p>Ready</p>);
+console.log(container.textContent); // "Ready"
 ```
 
 After `root.unmount()`, the root is permanently closed. If outside code removes
