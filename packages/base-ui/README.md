@@ -35,9 +35,10 @@ import { Select } from '@octanejs/base-ui/select';
 import { Combobox } from '@octanejs/base-ui/combobox';
 ```
 
-Rendered component parts support Base UI's composition props — `render` (a JSX element or
-`(props, state) => element`), `className` (string or `(state) => string`), and `style`
-(object or `(state) => object`) — routed through `useRenderElement`.
+To customize a component part, pass a function to `render` and spread its props onto
+the returned element, for example `render={(props) => <button {...props} />}`.
+The function also receives the part's state as its second argument. The `className`
+and `style` props accept a string and a style object, respectively, or a function of state.
 CSS text strings are not accepted by Base UI's style composition API.
 
 The optional temporal adapters require their matching peer packages:
@@ -91,8 +92,9 @@ used. Earlier Octane lines are not supported.
   natively). `event.preventBaseUIHandler()` still works — the shim is attached to the
   native event.
 - **ref-as-prop.** No `forwardRef`; `ref` is a normal prop (React-19 shape).
-- **`className` composition** follows octane's `normalizeClass` at the apply site; the
-  `render`-prop merge concatenates strings exactly like Base UI.
+- **`className` composition.** Base UI normalizes the component's classes with
+  Octane's `normalizeClass`. Inside a render function, use
+  `mergeProps(props, { className: 'extra' })` to combine your class with those supplied.
 - Octane does not replay mount effects in Strict Mode or implement React's
   Server Components Flight format.
 
