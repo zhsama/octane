@@ -240,10 +240,12 @@ scoping rules do not allow it).
 
 ## Types
 
-`.tsrx` files type-check through `tsrx-tsc` and the tsrx TypeScript plugin, so
-consumers get real exported types. Typecheck scripts covering a program that
-contains `.tsrx` must use `tsrx-tsc --noEmit`, never plain `tsc`, with
-`"jsx": "react-jsx"` and `"jsxImportSource": "octane"` in the tsconfig.
+Use a typechecker that reads authored `.tsrx`. For workspace projects, run
+`pnpm exec octane-tsc -p <tsconfig>`. Apps created by the Octane CLI use
+`tsrx-tsc --noEmit -p tsconfig.json`. The React-port evidence gates for
+authored source, adapted upstream types, and public types also use
+`pnpm exec tsrx-tsc --noEmit -p <tsconfig>` with their own projects. Set
+`"jsx": "react-jsx"` and `"jsxImportSource": "octane"` for Octane JSX.
 
 Type props and renderable holes properly: `OctaneNode` from `octane` for
 renderables (never `React.ReactNode`), native DOM event types, and

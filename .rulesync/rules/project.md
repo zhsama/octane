@@ -115,9 +115,9 @@ becomes `any`, including the package's own exported components. It is ambient, s
 it ships in the tarball and applies to any program that includes it.
 `pnpm tsrx-decls:check` enforces this.
 
-Typecheck any program containing `.tsrx` with `octane-tsc -p <tsconfig>`, never
-plain `tsc`. Octane-owned `.tsx` files carry a leading `/** @jsxImportSource octane */`
-pragma. Use `OctaneNode` for renderables, never `React.ReactNode`.
+Use `octane-tsc -p <tsconfig>` for workspace typechecks. Scaffolded apps use
+`tsrx-tsc --noEmit -p tsconfig.json`. Octane-owned `.tsx` files start with
+`/** @jsxImportSource octane */`. Use `OctaneNode` for renderables.
 
 ## Published packages
 
