@@ -216,7 +216,8 @@ run the generator instead of hand-editing the output:
 
 | Output | Source | Command |
 | --- | --- | --- |
-| `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/`, `.github/`, `.cursor/`, `.gemini/` | `.rulesync/rules/*` and `.rulesync/skills/*` | `pnpm rules:generate` |
+| `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, and rules in `.agents/memories/`, `.claude/rules/`, `.cursor/rules/`, `.gemini/memories/`, `.github/instructions/` | `.rulesync/rules/` | `pnpm rules:generate` |
+| Tool skills in `.agents/skills/`, `.claude/skills/`, `.cursor/skills/`, `.gemini/skills/`, and `.github/skills/` | `.rulesync/skills/` | `pnpm rules:generate` |
 | `docs/packages.md` | workspace manifests | `pnpm packages:inventory` |
 | `docs/bindings-status.md` | each binding's `status.json` | `pnpm bindings:status` |
 | `docs/parity-gaps.md` | test pins | `pnpm parity:gaps` |
@@ -343,11 +344,9 @@ Bugbot's `<!-- CURSOR_SUMMARY -->` through `<!-- /CURSOR_SUMMARY -->` block.
 The agent refetches immediately before the edit and verifies the body afterward
 so a concurrent bot update is not silently lost.
 
-The repository ships its own agent context: `AGENTS.md` (and its per-tool
-siblings) plus task skills for branching, issues, bug hunting, core changes,
-performance audits, and binding ports. Point your agent at those rather than
-re-deriving the conventions, and remember they are generated: edit
-`.rulesync/skills/*` and rerun `pnpm rules:generate`.
+Start coding agents at [the repository instructions](./AGENTS.md) for the
+applicable rules and task skills. Edit shared instructions in `.rulesync/rules/`
+and task skills in `.rulesync/skills/`, then run `pnpm rules:generate`.
 
 ## Reporting bugs
 
