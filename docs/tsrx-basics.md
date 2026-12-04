@@ -1185,9 +1185,9 @@ passes with the hook in root setup:
 
 import { useState } from 'octane';
 
-export function Label() @{
-	const [label] = useState('ready');
-	<div><span>{label as string}</span></div>
+export function Toggle() @{
+	const [on, setOn] = useState(false);
+	<button aria-pressed={on} onClick={() => setOn(!on)}>{on ? 'On' : 'Off'}</button>
 }
 ```
 
