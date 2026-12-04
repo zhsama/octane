@@ -328,12 +328,13 @@ unless application code imports `octane/profiling` directly. The
 
 ## What production builds do on their own
 
-Production client compilation reuses conservative same-module pure component
-regions and keyed lists by inferred lexical dependencies, using
-React-Compiler-style strict-identity snapshots and the normal context-aware
-Block/keyed-list machinery. There is nothing to configure and no flag to learn:
-the proof fails closed, so HMR, dev, profiling, and server builds use normal
-reconciliation, and effects, refs, mutable ambient reads, custom comparators, and
-Suspense/transition boundaries keep their authored every-render behavior. Caching
-render-used imported calculations and their descriptor output is a later phase
-that ships together with per-key descriptor reuse.
+In production client builds, the compiler reuses eligible pure component
+regions and keyed lists while their inferred dependencies keep the same
+identity. This includes imported components whose defining module supplies a
+compiler proof. A calculation such as `const labels = project(rows)` can also
+be cached when the compiler recognizes the imported function as a projection
+and the rendered output uses its result.
+
+HMR, development, profiling, and server builds use normal reconciliation.
+Effects, refs, mutable ambient reads, custom comparators, and Suspense or
+transition boundaries can prevent reuse.
