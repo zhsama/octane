@@ -23,9 +23,10 @@ directions. In the [Playground](https://octanejs.dev/playground), choose
 Every journey runs with the diagnostics gate ON: page errors, console errors,
 and hydration-mismatch warnings all fail the suite.
 
-A client-only fresh-mount journey is deliberately out of scope for v1 — that
-path is unit-pinned by `packages/octane/tests/react-hosted/opaque-hydration`
-and exercised by `benchmarks/react-hosted-islands`.
+Harbor's browser journeys start from server-rendered markup. The public
+[OctaneCompat tests](../../packages/octane/tests/react-hosted/octane-compat-public.test.ts)
+cover client-only mount, events, and cleanup. The
+[React-hosted islands benchmark](../../benchmarks/react-hosted-islands) measures that path.
 
 ## Architecture
 
