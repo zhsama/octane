@@ -20,6 +20,7 @@ benchmarks/recursive-context/
 │                      #   update ops return nextTick() (no public sync flush)
 ├── preact/           # Vite app, dev :5264 — native Preact context + hooks
 ├── svelte/           # Vite app, dev :5275 — Svelte 5 createContext + runes
+├── inferno/          # Vite app, dev :5327 — Inferno class context providers
 ├── run.mjs            # Playwright harness — drives all adapters
 ├── work.mjs           # untimed Chromium precise-call-coverage gates for Octane
 ├── context-cache-work.mjs # Map-construction gate and observational update timings
@@ -90,7 +91,7 @@ provider remains isolated from the rest of the 2,047-component tree.
 # 1. From the repo root, install:
 pnpm install
 
-# 2. Production-build, preview, and drive all eight targets:
+# 2. Production-build, preview, and drive every target:
 node benchmarks/bench.mjs --quick recursive-context
 node benchmarks/bench.mjs recursive-context
 ```
