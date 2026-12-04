@@ -30,8 +30,8 @@ Every command takes the same global options: `--json`, `--cwd <dir>`, `--yes`,
 
 <h2 id="doctor">octane doctor</h2>
 
-Octane compiles ahead of time, so a misconfiguration usually degrades instead of
-erroring. `doctor` runs 20 checks over exactly the cases where that happens:
+Octane compiles ahead of time, so a misconfiguration can degrade the result
+without failing the build. `doctor` checks the project's toolchain and configuration.
 
 ```bash
 octane doctor
@@ -63,7 +63,8 @@ What it looks for, in the order it reports:
   reporting both being wired at once.
 - **typescript** — `jsxImportSource: "octane"`, the TSRX language-service
   plugin, a sane `moduleResolution`, a typecheck script that runs `tsrx-tsc`
-  rather than plain `tsc`, and no wildcard `.tsrx` module declaration.
+  and no wildcard `.tsrx` module declaration. For TypeScript 7.1, doctor also
+  checks that `@tsrx/content-mapper` is installed and configured for `.tsrx`.
 - **config** — that `octane.config.ts` loads, that every route entry resolves to
   a real file with no duplicate paths, and that a configured deployment adapter
   is installed.
@@ -154,6 +155,13 @@ Leave an argument off and you are asked for it. Dependencies are installed with
 the package manager that ran the command, since a directory this new has no
 lockfile to go by; `--no-install` skips that and prints the list instead.
 
+Both `create` and `init` accept `--typescript <version-or-range>`. When adding
+TypeScript, they default to the supported 5.9 or 6 line in unattended runs. An
+interactive run also offers the 7.1 nightly. To select it directly, pass
+`--typescript next`. This line needs `@tsrx/content-mapper` and a top-level
+`contentMappers` entry for `.tsrx` using `octane/compiler/volar`. The CLI sets
+these up or prints the settings to add if your config needs a manual edit.
+
 Every template opens on a landing page that links back into these docs, and each
 are a working starting point rather than a directory of things to delete.
 `spa` mounts one component into an `index.html`:
@@ -193,7 +201,9 @@ is allowed, since `git init` before scaffolding is a common way to start.
 
 Adds Octane to a project you already have: the bundler plugin, the TypeScript
 settings `.tsrx` needs, the scripts, and the dependencies. This is the same work
-`octane create` does, against a directory that was already there.
+`octane create` does, against a directory that was already there. It keeps your
+existing TypeScript dependency unless you select a version with
+[`--typescript`](#create).
 
 ```bash
 octane init --mode spa        # client-only app
@@ -286,9 +296,10 @@ does:
 octane doctor --json
 ```
 
-Prompts only ever fill in **missing** input, and only in a real terminal. In a
-pipe or under `CI`, a missing answer is a usage error naming the flag that would
-have supplied it, never a hang.
+Prompts fill in missing input only in a real terminal. In a pipe or under
+`CI`, `create` and `init` choose stable TypeScript when they need to add it
+and no version was selected. Other missing required input produces a usage
+error naming the flag to supply.
 
 Exit codes are fixed:
 
