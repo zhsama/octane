@@ -204,18 +204,25 @@ untouched, and a child component can take the class through a prop
 where it lands before the child's own hash class. `class={[a.$class, b.$class]}`
 is the per-element counterpart of `apply={[a, b]}`; the two forms compose.
 
-```tsx
+```tsrx
+const theme = <style>
+	div { color: green; }
+	.dark { color: purple; }
+</style>;
+
 export function Panel() @{
 	<>
 		<style apply={theme}>
-			div { color: black; } /* scope A; beats the theme's rule */
+			/* scope A; beats the theme's rule */
+			div { color: black; }
 		</style>
 		<span class={theme.dark}>Purple</span>
 		<div>Black</div>
 		@{
 			<>
 				<style>
-					div { font-weight: bold; } /* scope B, nested in A */
+					/* scope B, nested in A */
+					div { font-weight: bold; }
 				</style>
 				<div>Black and bold</div>
 			</>
