@@ -222,14 +222,15 @@ run the generator instead of hand-editing the output:
 | `docs/bindings-status.md` | each binding's `status.json` | `pnpm bindings:status` |
 | `docs/parity-gaps.md` | test pins | `pnpm parity:gaps` |
 | `docs/binding-parity-gaps.md` | binding parity data | `pnpm binding-parity:gaps` |
-| `docs/react-parity-coverage.md` | the React parity ledger | `pnpm react-parity:generate` |
+| `docs/react-parity-coverage.md` | React parity ledger and [pinned React revisions](./packages/octane/audit/react-upstreams.json) | Run `pnpm react-parity:generate -- --baseline <baseline> --react-root <checkout>` for each of `stable` and `canary`, with its checkout at the pinned commit. |
 | Production error catalog and formatters | `octane` error-code sources | `pnpm error-codes:generate` |
 | `@octanejs/cli` data snapshot | binding and error-code catalogs | `pnpm cli:data` |
 | Lucide and Phosphor icon sources | upstream icon sets | `pnpm lucide:generate`, `pnpm phosphor-icons:generate` |
 | shadcn registry | `packages/shadcn` sources | `pnpm shadcn:registry` |
 
-Each has a `:check` counterpart that CI runs, so a stale output fails the lint
-job.
+CI checks these outputs in the lint job. For React parity coverage,
+`pnpm react-parity:validate` checks the report against the committed inventories
+and ledger.
 
 ## Before you push
 
