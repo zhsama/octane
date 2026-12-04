@@ -6,10 +6,10 @@ This is the executable failure-pin audit for every framework binding discovered
 from the workspace inventory. It includes `it.fails(...)` and
 `test.fails(...)` across JavaScript, TypeScript, TSX, and TSRX test files.
 
-Committed tests must run normally, so repository policy requires every row to
-remain at zero. Zero pins does **not** imply complete upstream parity. Consult
-[`docs/bindings-status.md`](bindings-status.md) for each binding's supported
-surface and evidence.
+Committed tests must run normally. This table also counts expected failures in
+materialized upstream test suites. A binding can retain these cases as
+executable records of a known difference. A zero counts recorded pins only.
+For the supported surface and its evidence, see the [binding status report](bindings-status.md).
 
 **25 active pin(s) across 118 binding package(s).**
 
