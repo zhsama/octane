@@ -138,7 +138,7 @@ hash to every selector and adds the same hash class to those siblings and their
 descendants, so the selectors match only there; the hash class stops at
 composite components and function boundaries, so a child component's elements
 and `items.map((x) => <li />)` output are outside the scope. `:global(…)` unscopes
-the wrapped part of a selector (start or end only, else `CSS_GLOBAL_PLACEMENT`):
+the wrapped part of a selector (start or end only, else `TSRX3011`):
 `.wrap :global(.x)`, or `.wrap { :global { … } }` for several rules, reaches below
 `.wrap` only, for a child you cannot change; bare `:global { … }` is all page-wide;
 `:global(.theme-dark) .card` reacts to a page class; bare `:global(.x)` is a
@@ -153,7 +153,7 @@ page-wide rule, so keep it for page-level elements. For a child you own, pass
 - A `@{ … }` body and every directive body hold setup statements and exactly
   one output node; a block is an output node, so a block beside the output
   node is the multiple-outputs parser error and a lone block as the output is
-  `STYLE_STANDALONE_NEEDS_FRAGMENT`. Wrap both in a fragment, in branches too:
+  `TSRX3009`. Wrap both in a fragment, in branches too:
   `@if (x) { <><style>…</style><p>…</p></> }`.
 - Every children list holding a block is a sibling scope with its own hash
   class; sibling blocks share it and inject as one sheet. An element gets every
@@ -170,7 +170,7 @@ page-wide rule, so keep it for page-level elements. For a child you own, pass
 - A standalone raw-CSS `<style>` block is allowed
   only lexically inside a `@{ … }` body or an `@if`/`@for`/`@switch`/`@try`
   body, at any depth. In a plain `return <…>` function or a module-scope
-  element it is `STYLE_STANDALONE_OUTSIDE_TEMPLATE`. `<style>{css}</style>` is an
+  element it is `TSRX3008`. `<style>{css}</style>` is an
   ordinary style element in both TSX and TSRX.
 
 In `.tsrx` or Octane-compiled `.tsx`, assigning a block to a variable
@@ -230,19 +230,11 @@ export function Panel() @{
 `<style href precedence>` is a Float resource (plain CSS shipped by href
 identity, never scoped) and stays outside this model.
 
-Style diagnostics come from `@tsrx/core` and surface through the compile
-result's `diagnostics` like `OCTANE_NATIVE_TEXT_ONCHANGE` does:
-`STYLE_APPLY_VALUE` (`apply` without an expression value), `STYLE_APPLY_TARGET`
-(an entry that is not an identifier, member, or array of those, or is not a
-style block), `STYLE_APPLY_BEFORE_DECLARATION`, `STYLE_APPLY_DUPLICATE` (two
-`apply` attributes on one block), `STYLE_APPLY_UNSUPPORTED_HOST` (`apply` on a
-`<head>` or `href` style), `STYLE_RESERVED_CLASS_KEY` (an assigned block
-declares `.$class`), `STYLE_STANDALONE_AT_MODULE_SCOPE` (a bare block
-statement at module scope), `STYLE_STANDALONE_OUTSIDE_TEMPLATE` (raw CSS in a
-block outside every `@{ … }` or directive body),
-`STYLE_STANDALONE_NEEDS_FRAGMENT` (a block as the lone output of a body),
-`STYLE_UNKNOWN_ATTRIBUTE`, and `CSS_GLOBAL_PLACEMENT` (`:global` where the
-scoping rules do not allow it).
+Scoped style errors stop compilation. `compile()` throws an error whose `code`
+identifies the failed check. For example, a standalone raw-CSS block in a plain
+JSX return throws `TSRX3008`. The editor reports that code for the same placement.
+`octane analyze` reports the underlying message under `OCTANE_PARSE_ERROR`.
+See the [style diagnostic codes and remedies](../../website/src/content/docs/styling.mdx#diagnostics).
 
 ## Types
 

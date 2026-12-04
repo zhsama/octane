@@ -61,7 +61,7 @@ block written inside `<article>` would style the article's children, not the art
 A `@{ … }` body and every `@if`/`@for`/`@switch`/`@try` branch hold setup statements
 and exactly one output node, and a block counts as an output node. Written beside the
 output node, it is the multiple-outputs parser error; written as the only output, it
-styles nothing (`STYLE_STANDALONE_NEEDS_FRAGMENT`).
+raises `TSRX3009` (`STYLE_STANDALONE_NEEDS_FRAGMENT`).
 
 ```tsrx
 // Error: two output nodes.
@@ -632,7 +632,7 @@ adds no class to any element. The same is true of a `<style>` rendered inside `<
 
 <h2 id="diagnostics">Diagnostics</h2>
 
-Style errors stop compilation. The compiler and editor use the `TSRX` codes below.
+Style errors stop compilation. `compile()` throws an error with a `TSRX` code.
 The names in parentheses identify the rules in the TSRX diagnostic catalog.
 `octane analyze` can group these errors under `OCTANE_PARSE_ERROR`. For example,
 a standalone style outside a template produces `TSRX3008` in the editor. The CLI
@@ -664,6 +664,13 @@ reports its location and message under `OCTANE_PARSE_ERROR`.
   `ref` and `apply` on a scoped block.
 - `TSRX3011` (`CSS_GLOBAL_PLACEMENT`): `:global(…)` used where the
   scoping rules do not allow it.
+- `TSRX3012` (`CSS_IMPORT`): an `@import` in a scoped block. Import a global
+  stylesheet from JavaScript, or share an assigned theme.
+- `TSRX3013` (`CSS_SYNTAX`): the block contains CSS the parser cannot read.
+- `TSRX3014` (`STYLE_IN_EXPRESSION_CONTAINER`): `{<style>…</style>}` used as a
+  child evaluates to a class map. Remove the braces to style its siblings.
+- `TSRX3015` (`CSS_NESTING_SELECTOR_PLACEMENT`): `&` has no enclosing rule.
+  Nest the selector in the rule it refers to.
 
 <h2 id="next">Next</h2>
 

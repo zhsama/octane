@@ -671,8 +671,8 @@ export function Card() @{
 A `@{ … }` body and every `@if`/`@for`/`@switch`/`@try` branch hold setup
 statements and exactly one output node, and a block counts as an output node: a
 block beside the output node is the multiple-outputs parser error, and a lone
-block as the output styles nothing (`STYLE_STANDALONE_NEEDS_FRAGMENT`). Wrap the
-block and the output in a fragment, inside branches too.
+block as the output raises `TSRX3009`. Wrap the block and the output in a
+fragment, inside branches too.
 
 ### Scopes
 
@@ -720,7 +720,7 @@ A standalone `<style>` block with raw CSS is allowed
 only lexically inside a `@{ … }` body or an `@if`/`@for`/`@switch`/`@try` body —
 at any depth of elements, fragments, holes, callbacks, or templates assigned in
 that body. In a plain function that returns JSX, or in an element assigned at
-module scope, it is `STYLE_STANDALONE_OUTSIDE_TEMPLATE`. In either TSX or TSRX,
+module scope, it is `TSRX3008`. In either TSX or TSRX,
 `<style>{css}</style>` renders an ordinary style element with the supplied CSS.
 
 ### Assigned blocks and class maps
@@ -748,8 +748,8 @@ The sheet is injected where the declaration is. Every assigned block is a
 Class-map entries carry the hash too, so those rules can match elements that use
 an entry such as `theme.dark`.
 `.$class` is reserved as a selector name in an assigned block
-(`STYLE_RESERVED_CLASS_KEY`), and a bare standalone block at module scope is an
-error (`STYLE_STANDALONE_AT_MODULE_SCOPE`): assign it.
+(`TSRX3006`), and a bare standalone block at module scope is an
+error (`TSRX3007`): assign it.
 
 ### `apply`
 
@@ -784,10 +784,11 @@ A theme from the same module with a statically known class becomes a string
 literal, so the element's static HTML is still built once, up front. An imported
 theme is read at runtime through `theme.$class`, so the elements that carry it
 are built when they render, with a dynamic class. A target must be declared before the block that applies it
-(`STYLE_APPLY_BEFORE_DECLARATION`). `apply` needs an expression value
-(`STYLE_APPLY_VALUE`) that resolves to a style block or an import
-(`STYLE_APPLY_TARGET`), and appears once per block (`STYLE_APPLY_DUPLICATE`; use
-an array). Any other attribute on a scoped block is `STYLE_UNKNOWN_ATTRIBUTE`.
+(`TSRX3003`). `apply` needs an expression value
+(`TSRX3001`) that resolves to a style block or an import
+(`TSRX3002`), and appears once per block (`TSRX3004`; use
+an array). Scoped blocks accept `ref` and `apply`. Any other named attribute
+raises `TSRX3010`.
 
 ### Opting elements in with `$class`
 
@@ -836,7 +837,7 @@ apply a base theme while single elements opt into an accent.
 Wrap part of a selector in `:global(…)` and that part gets no hash class;
 everything outside the parentheses is still scoped. It may sit at the start or
 the end of a selector, not in the middle (`.card :global(.x) .title` is
-`CSS_GLOBAL_PLACEMENT`):
+`TSRX3011`):
 
 ```jsx
 export function Post(props) @{
@@ -942,7 +943,7 @@ tags by hash and never re-injects them.
 block: its CSS ships unscoped, one copy per href, is moved into `document.head`
 under its precedence group, and stays outside the scope model. `apply` on a
 resource, or on a `<style>` inside `<head>`, is an error
-(`STYLE_APPLY_UNSUPPORTED_HOST`). Resource semantics are in
+(`TSRX3005`). Resource semantics are in
 [differences-from-react.md](./differences-from-react.md#document-metadata-and-float-resources).
 
 ## Strong mode

@@ -1359,30 +1359,10 @@ everything below them, and sibling blocks share one hash. The contract in brief:
 - `<style href precedence>` is a Float resource (below) and stays outside the
   scope model.
 
-The compiler reports these as compile errors, each carrying its code:
-
-- `STYLE_APPLY_VALUE` — `apply` needs an expression: `apply={theme}` or
-  `apply={[a, b]}`.
-- `STYLE_APPLY_TARGET` — the value does not resolve to a `<style>` block or an
-  import (a spread or hole in the array counts).
-- `STYLE_APPLY_BEFORE_DECLARATION` — the target block is declared after the
-  block that applies it.
-- `STYLE_APPLY_DUPLICATE` — a block has two `apply` attributes; pass an array.
-- `STYLE_APPLY_UNSUPPORTED_HOST` — `apply` on a `<style href precedence>`
-  resource or a `<style>` inside `<head>`.
-- `STYLE_RESERVED_CLASS_KEY` — a `.$class` selector in an assigned block.
-- `STYLE_STANDALONE_AT_MODULE_SCOPE` — a bodied `<style>` statement at module
-  scope that is not assigned.
-- `STYLE_STANDALONE_OUTSIDE_TEMPLATE` — raw CSS in a `<style>` outside every
-  `@{ … }` or `@if`/`@for`/`@switch`/`@try` body (a plain `return <…>` function,
-  a module-scope element). Use `<style>{css}</style>` in TSX, or assign the
-  block.
-- `STYLE_STANDALONE_NEEDS_FRAGMENT` — a `<style>` as the lone output of a
-  `@{ … }` or directive body. Wrap it with the output it styles in a fragment.
-- `STYLE_UNKNOWN_ATTRIBUTE` — any attribute other than `apply` on a scoped
-  block.
-- `CSS_GLOBAL_PLACEMENT` — `:global(...)` in the middle of a selector sequence
-  or nested inside a pseudo-class.
+Scoped style errors stop compilation. For example, `compile()` throws an error
+with `code: 'TSRX3008'` for a standalone raw-CSS block in a plain JSX return.
+The [style diagnostic reference](../website/src/content/docs/styling.mdx#diagnostics)
+lists the codes, their catalog names, and the accepted syntax.
 
 ## Context: direct provider component, no Provider or Consumer
 
@@ -1465,7 +1445,7 @@ React Float **resources** are supported with React's semantics:
   The CSS is NOT scoped — every other `<style>`, whether standalone in a
   template scope or assigned (`const theme = <style>…</style>`), belongs to
   Octane's sibling-scope model above, and `apply` on a resource is an error
-  (`STYLE_APPLY_UNSUPPORTED_HOST`). Two adaptations: Octane emits one `<style>`
+  (`TSRX3005`). Two adaptations: Octane emits one `<style>`
   tag per resource rather than merging same-precedence rules into a single tag
   (grouping and order are preserved), and CSS containing `</style` fails
   closed in SSR with a development diagnostic (raw-text serialization cannot
