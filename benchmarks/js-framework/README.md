@@ -7,10 +7,6 @@ sweeps list permutations the canonical suite never touches. Drives the shared
 button + table fixture against `octane` and times each operation via
 Playwright.
 
-This complements the Node-only [`tracked-values`](../tracked-values.js)
-micro-suite by measuring end-to-end render performance — which is where the
-auto-callback transform and stable event-bundle optimization pay off.
-
 ## Layout
 
 ```
@@ -453,8 +449,8 @@ compares final innerHTML, which is identical); this harness's wall time can.
 Do NOT read `prepend100` as an LIS win — React handles prepended NEW items
 with zero survivor moves, so both strategies are minimal there.
 
-**displace_k and the K_DISP bracket.** `runtime.ts` (~line 8341) has a
-small-displacement shortcut in `reconcileKeyed`: when every old item survives
+**displace_k and the K_DISP bracket.** The [keyed reconciler](../../packages/octane/src/runtime/lists.ts)
+has a small-displacement shortcut. When every old item survives
 and at most `K_DISP = 4` middle positions changed, it computes the move set
 directly in O(K_DISP) instead of paying the LIS pass's O(N) allocation +
 back-walk. The k ∈ {3, 4, 5, 6, 8} sweep brackets that threshold from both
@@ -527,8 +523,9 @@ node run-reorder.mjs 16        # longer sample
 # or: pnpm --filter octane-js-framework-benchmarks bench:reorder
 ```
 
-A bad number here points at `reconcileKeyed` (`packages/octane/src/runtime.ts`):
-the prefix/suffix walks (rotate defeats both), the small-displacement shortcut
+The reorder cases exercise `reconcileKeyed` in
+[`runtime/lists.ts`](../../packages/octane/src/runtime/lists.ts), including the
+prefix/suffix walks (rotate defeats both), the small-displacement shortcut
 vs LIS-pass boundary (displace sweep), survivor-splice + mount interleaving
 (`insertmid100`), and the linked-list relink paths (`removeevery10` mixes
 survivors and unmounts).

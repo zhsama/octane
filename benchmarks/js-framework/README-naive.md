@@ -153,13 +153,12 @@ treat naive reorder numbers as supplementary cliff data.
 
 A naive fixture that silently lands back on the fast path would make the ratio
 meaningless, so [`verify-deopt.mjs`](./verify-deopt.mjs) proves each naive
-fixture is genuinely off it, using DOM-observable runtime artifacts (grepped
-out of `packages/octane/src/runtime.ts`):
+fixture is genuinely off it by inspecting row elements and their surrounding DOM.
 
-- **symbol signature** — de-opt-built host elements carry a
-  `Symbol('octane.deoptDesc')` expando (the descriptor stash the de-opt
-  reconciler diffs against); template clones never do. Fires for `octane-ts`
-  and dbmon's `octane-deopt`.
+- **symbol signature** — the de-opt reconciler stores each host element's
+  descriptor under `Symbol('octane.deoptDesc')`, defined in
+  [`runtime/deopt.ts`](../../packages/octane/src/runtime/deopt.ts). The verifier
+  checks for the stamp in `octane-ts` and dbmon's `octane-deopt`.
 - **comment signature** — component-per-row fixtures bracket every row with
   comment anchors (`componentSlot`'s `<!--comp-->` pair + the keyed item's
   markers) inside `<tbody>`, while the tuned single-root fast path is
