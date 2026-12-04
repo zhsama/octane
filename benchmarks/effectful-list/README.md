@@ -56,12 +56,13 @@ benchmarks/effectful-list/
 │                  #   onUnmounted/watchPostEffect; ops return nextTick() (no sync flush)
 ├── preact/       # Vite app, dev :5266 — native Preact hooks/effects/refs
 ├── svelte/       # Vite app, dev :5277 — Svelte 5 effects + attachments
+├── inferno/      # Vite app, dev :5330 — Inferno class lifecycle methods and refs
 ├── run.mjs        # Playwright harness — gates + timings
 ├── package.json   # umbrella: `pnpm bench`
 └── README.md
 ```
 
-All eight apps share the same `data.js` (seeded mulberry32 item factory) and
+All nine apps share the same `data.js` (seeded mulberry32 item factory) and
 `ops.js` (module-scope current-array driver) verbatim, so every target renders
 byte-identical content for the same op sequence.
 
@@ -112,7 +113,7 @@ cleanup **and** a ref cleanup.
 - `update_nodeps` is **meaningfully octane-vs-react only**: fine-grained
   frameworks (solid, ripple, vue-vapor) don't re-render row bodies on an
   unrelated parent signal, so their column is ~the cost of one text-node
-  update. It's kept for all eight targets because the gate (zero effect fires)
+  update. It's kept for all targets because the gate (zero effect fires)
   is still a correctness statement about each framework.
 - Sub-millisecond ops (`update_nodeps`, `update_deps`) run a ×10 inner loop
   inside the timed window and divide, to beat timer quantization.
@@ -154,7 +155,7 @@ primitive dependencies. The existing exact counter gate is authoritative.
 
 ## Running
 
-The unified runner production-builds and previews all eight targets before
+The unified runner production-builds and previews every target before
 running the harness:
 
 ```bash
