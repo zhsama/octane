@@ -59,8 +59,11 @@ Route options:
 - **`search`** validates search params with a Standard Schema (valibot, zod,
   arktype) or a function. A child's search includes its parents'. Search
   values that are not plain strings travel as JSON, and the parsed record is
-  structurally shared, so an unchanged search keeps its identity. A failure
-  throws `SearchParamError` to the route's `catch`.
+  structurally shared, so an unchanged search keeps its identity. A Standard
+  Schema must validate synchronously. Reported issues become `SearchParamError`,
+  and returning a Promise produces `TypeError`. A function validator's own
+  exception reaches the route's `catch` unchanged. Search validation errors
+  give a server load status 400.
 - **`loader`** starts when a navigation selects the route, before anything
   renders. It receives `params`, `search`, `deps`, the merged `context`, an
   abort `signal`, and `parentData(route)`, which waits for an ancestor's data
