@@ -3,7 +3,7 @@
 The modern workload: a streaming chat interface — conversation
 tabs, a keyed message list of role bubbles with mixed text/code segments, a
 CONTROLLED composer — streaming **predefined token sequences** into the UI.
-Seven frameworks implement the same DOM contract and state model; the harness
+Eight frameworks implement the same DOM contract and state model. The harness
 drains the stream deterministically and verifies the DOM after every sample.
 
 For press latency and subscription work across retained panes, cold mounts and
@@ -52,6 +52,7 @@ catching a real regression above it.
 | `vue-vapor`   | 5254 |
 | `preact`      | 5262 |
 | `svelte`      | 5273 |
+| `inferno`     | 5323 |
 
 ## Ops
 
