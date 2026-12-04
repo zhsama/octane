@@ -414,7 +414,7 @@
     {
       "id": "procedural-visual-shell",
       "path": "playground/octane/src/demos/doom/Doom.tsrx",
-      "sha256": "2d125d6e1f40f01be7af9e1b83ac6f89b4570dc0819f9c5725700512c6c57ff7",
+      "sha256": "538b0e31c96e20fe02b6065d574c8754f112d3929fe48826efce9592fb05fb25",
       "kind": "source-authored",
       "license": "MIT",
       "creator": "Octane contributors",
@@ -432,7 +432,7 @@
     {
       "id": "procedural-visual-model",
       "path": "playground/octane/src/demos/doom/model.ts",
-      "sha256": "7310315473deff5e7418820a2942e15d08abe4c2f5a67a56f482e8b0087bf500",
+      "sha256": "b28ec7a49d74c6bcc6e784dbce527e3d0addf9a94270c40ff29be733c8206e9a",
       "kind": "source-authored",
       "license": "MIT",
       "creator": "Octane contributors",
