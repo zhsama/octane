@@ -307,6 +307,8 @@ internally, get their own baseline and guard namespace.
 
 ## Suites
 
+Run `node benchmarks/bench.mjs --list` for the suite names accepted by this checkout.
+
 | manifest name | dir | servers | notes |
 | --- | --- | --- | --- |
 | `js-framework` | js-framework | Octane + reference frameworks | krausest ops incl. `add` |
@@ -324,13 +326,21 @@ internally, get their own baseline and guard namespace.
 | `spa-navigation` | spa-navigation | octane-tsrx, octane-jsx, react, solid, vue-vapor, inferno | full-page routed-subtree teardown/mount with shell/layout identity and production-work gates |
 | `signal-favoring` | signal-favoring | Octane + reference frameworks | cascade vs targeted |
 | `scoped-signals` | scoped-signals | none (Node-only) | same-version Alien 3.2.0/scoped-engine graphs, intermediate notification/value gates, and continuous partial disposal with unrelated live owners; optional separate heap diagnostics |
+| `alien-signals-upstream` | scoped-signals | none | upstream signal propagation and memory workloads on Alien Signals and the scoped engine |
+| `scoped-signals-trace` | scoped-signals | none | trace event retention and ordering before and after the history buffer fills |
+| `scoped-native-reads` | scoped-signals | none | compiled signal reads and cache reuse for five-dependency `use()` calls |
+| `signal-dom-bindings` | scoped-signals | none | compiled signal bindings and event ownership in the DOM |
 | `news` | news | none (builds) | SSR + hydration, per-target |
 | `hydration-interactivity` | hydration-interactivity | none (builds) | real pre-hydration typing, controlled inputs, native event replay, and 1×/6× Chromium CPU throttling across Octane, React, Preact, Solid 2, Svelte, Vue Vapor, and Inferno |
 | `hydration-stress` | hydration-stress | none (builds) | withheld-chunk hydration, keyboard and pointer Send delivery, DOM adoption, and explicit replay/drop diagnostics at 6× CPU throttling |
 | `lifecycle-memory` | lifecycle-memory | none (builds) | 1,000+ effectful mount/update/unmount cycles, real listener/subscription/timer cleanup, post-teardown event probes, and explicitly collected Chromium heap across all seven frameworks |
 | `controlled-form` | controlled-form | none (builds) | 512 controlled fields, real typing, DOM identity, focus and caret, validation cancellation, complete submit/reset, and native select/checkbox/radio correctness |
 | `dev-form-diagnostics` | dev-form-diagnostics | none (Node/jsdom) | development-only controlled-form diagnostic commit scaling at 4,000 and 32,000 hosts |
+| `passive-scheduling` | passive-scheduling | none | passive callback scheduling, cancellation, and View Transition ownership |
+| `hooks-runtime` | hooks-runtime | none | state access, optional arguments, nested custom hooks, and warm hook calls |
+| `effect-scheduling` | effect-scheduling | none | scheduler waves and effect/ref ancestry ordering |
 | `scheduler-depth` | scheduler-depth | none (Node/jsdom) | production client scheduler ordering across 500 and 2,000 deeply nested queued components |
+| `hydration-render-phase-queue` | hydration-render-phase-queue | none | multi-root hydration while updates for other roots are queued |
 | `hydration-range-compaction` | hydration-range-compaction | none (Node/jsdom) | production SSR hydration range compaction across 64 and 512 coextensive wrappers, with adoption, interaction, marker-depth, and unmount gates |
 | `deferred-hydration-boundaries` | deferred-hydration-boundaries | none (Node/jsdom) | production deferred hydration at 1 and 2,048 server-preserved boundaries, with a deterministic per-boundary setup-allocation guard and plain-mount control |
 | `external-store-fanout` | external-store-fanout | none (builds) | 512 subscribers, narrow and broad writes, rapid-write tearing checks, deterministic 100-notification work guards, and balanced subscription removal |
@@ -356,10 +366,12 @@ internally, get their own baseline and guard namespace.
 | `manifest-cache-invalidation` | manifest-cache-invalidation | none (Node-only) | shared-compiler source invalidation across 129 and 5,001 cached nearest-manifest decisions, plus a required manifest-scan control |
 | `vite-client-assets` | vite-client-assets | none (Node-only) | route asset mapping across 100 and 1,000 entries sharing a 500-chunk manifest graph, plus a shallow control |
 | `effectful-list` | effectful-list | Octane + reference frameworks | effect/ref cleanup churn |
+| `react-hosted-islands` | react-hosted-islands | none | listener, root, and context bridge work across React-hosted Octane islands |
 | `activity` | activity | none (builds) | same-source Octane/React Activity lifecycle, hidden/nested work, retained state/effects/DOM, cold-vs-used ordinary-ref controls, and optional-runtime bundle reachability |
 | `list-clear` | list-clear | Octane-only | keyed-list bulk clear by parent shape — the only coverage of the shared-parent path |
 | `memo-wall` | memo-wall | Octane + reference frameworks | memo bail + context walk |
 | `portal-swarm` | portal-swarm | Octane + reference frameworks | portal render/dispatch |
+| `ssr-scope-keys` | ssr-scope-keys | none | server rendering of deep component and equivalent host-only trees |
 | `ssr-throughput` | ssr-throughput | none (Node-only) | comparative news SSR including Inferno + Octane-only stress fixtures |
 | `streaming-ssr` | streaming-ssr | none (Node-only) | streaming targets incl. Inferno and Preact; Svelte N/A |
 | `conversation-streaming` | conversation-streaming | none (production app, Node runner; optional WebKit runner) | public shell, shared auth, independent conversation/history SSR and composer activation |
@@ -367,6 +379,7 @@ internally, get their own baseline and guard namespace.
 | `ssr-final-metadata` | ssr-final-metadata | none (Node-only) | final SSR guards, identity strings, metadata and prop/children work with semantic counterexamples and retained alternatives |
 | `ssr-final-replay` | ssr-final-replay | none (Node-only) | boundary collection copies, retry snapshots, thenable probes and full passes under clean output and abort/error controls |
 | `audit-981-coverage` | audit-981-coverage | none (ephemeral local HTTP and headless Chromium) | real naive JSX/TSRX app style/render work plus a compiled keyed Suspense list, with consumer state and cleanup controls |
+| `view-transition-select` | view-transitions | none | controlled select projection during View Transition capture |
 | `view-transitions` | view-transitions | none (builds and headless Chromium) | optional transition driver bundle reachability, production bytes, and native capture reads with retained input and completed-animation controls |
 | `ssr-http` | ssr-http | none (boots its own node:http hosts) | raw streaming API over real HTTP: fresh-process import cost, cold spawn→listen→first-byte, warm shell/total/throughput across the streaming-ssr fixtures |
 | `streaming-backpressure` | streaming-backpressure | none (builds) | real one-byte Node Writable pressure, delayed drains, three concurrent destinations, and public-stream abort across supported renderers |
@@ -389,18 +402,33 @@ internally, get their own baseline and guard namespace.
 | `universal-draft-lookup` | universal-draft-lookup | none (Node-only) | root-owned ref lookups from 0, 1, 128, and 1,024 changing child owners, with own-ref and plain-object controls and host, state, and structural-command checks |
 | `scoped-descriptor-shapes` | scoped-descriptor-shapes | none (Node-only) | production client/server scoped element and value descriptor creation, reads, enumeration, cloning, Children.map and SSR, with plain-element controls and deferred-child/key/order checks |
 | `memo-wrapper-shapes` | memo-wrapper-shapes | none (Node-only) | production client/server creation and metadata reads across 128 and 1,024 distinct memo wrappers, with plain-function/data-only controls, live defaults, static-hoisting checks, and untimed V8 shape diagnostics |
+| `universal-prop-shapes` | universal-prop-shapes | none | V8 object shapes for keyed component props and host props |
+| `universal-materialization` | universal-materialization | none | array and set work when materializing host nodes and lists |
+| `universal-preparation` | universal-preparation | none | compact preparation work with ordinary trees as controls |
+| `universal-retention` | universal-retention | none | feature-cache work when committed subtrees stay unchanged |
 | `universal-external-store` | universal-external-store | none (Node-only) | 128 native universal store subscribers, getter/subscribe identity controls, notification bursts, and deterministic subscription-lifetime and state-projection guards |
 | `lynx-render` | lynx-render | none (Node-only) | dual-thread Lynx render CPU: empty startup, create 1,000 and 10,000 keyed rows through the real background root, transport, and main receiver over a cheap fake Element PAPI, plus a gate that a native tap reaches its background handler via the engine `publishEvent` receiver |
+| `lynx-handle-retirement` | lynx-handle-retirement | none | compact handle retirement across sparse and contiguous ranges |
 | `lynx-table` | lynx-table | none (Node-only; separate Chromium harness) | deterministic per-operation wire cost of the cross-framework krausest table (command counts and serialized commit bytes vs a changed-rows floor) through the real dual-thread path and real tap tokens |
 | `lynx-table-web` | lynx-table | none (headless Chromium) | Lynx-for-Web wall clock: the same table app for Octane and the vendored ReactLynx / Vue Lynx reference bundles under one byte-identical page driver; host-bound medians, no ratio guards |
 | `lynx-bundle-size` | lynx-bundle-size | none (builds) | semantic-checksummed production Rspeedy artifact bytes for background preview and dual-thread IFR modes; source/build evidence only |
+| `dom-binding-fixed-props` | codegen-size | none | semantics and emitted bytes for fixed primitive child bindings |
 | `codegen-size` | codegen-size | none (Node-only) | compiled-output bytes: fixed corpus through octane/compiler, raw/min/gzip, `compiled` vs `source` |
 | `root-transactions` | root-transactions | none | retirement undo closures, keyed input journal slots, and live text reads under rollback, identity, and cleanup controls; see the suite audit for retained cases |
+| `dom-attributes` | dom-attributes | none | attribute writes and routing for static attributes and live document head updates |
+| `dom-template-mount` | dom-template-mount | none | template cloning, live text, and keyed multi-root mount work |
+| `descriptor-renderer` | descriptor-renderer | none | descriptor child traversal, host props, form controls, and events |
+| `runtime-style-dedup` | runtime-style-dedup | none | repeat registration of server-rendered component styles |
+| `empty-host-children` | empty-host-children | none | keyed descriptor hosts with empty, text, and nested children |
+| `spread-hosts` | dom-events | none | client and SSR spread resolution and allocation counts |
 | `client-hot-paths` | client-hot-paths | none (Node and headless Chromium) | branch hydration lookups and descriptor-key work under output, identity, input/focus, events/effects, coercion, and hydration controls; compiled slot call gates and separate function-tier diagnostics |
 | `compiler-output` | compiler-output | none | branch capture arrays, lifted native-event handlers, and SSR wrapper work under rendering/identity/evaluation controls; see the suite audit for retained cases |
+| `render-values` | hook-memo | none | direct render bodies and invalidation of captured leaves |
+| `body-ownership` | hook-memo | none | production render-body ownership and context cache reuse |
 | `hook-memo` | hook-memo | none (Node-only) | production hook-memo compiler on/off, clean semantic controls, deterministic function/array creation events, and compiled/bundled bytes |
 | `transition-hooks` | transition-hooks | none (Node-only) | production transition/hook hot paths: `useTransition` start → pending → settle cycles with replacement and functional updaters, a suspended hold + release, urgent functional dispatch and same-value bailout, delegated click dispatch, and an urgent update beside a queued transition; render counts, deterministic function/array/object/constructor creation events, bytes, and secondary µs timings |
 | `template-call-memo` | template-call-memo | none (Node-only) | production Strong/compatibility receiver-call counts, immutable keyed rows, real dependency changes, current event captures, and survivor identity |
+| `text-type-roots` | text-type-roots | none | warm text inference with different numbers of configured TypeScript roots |
 | `compiler-throughput` | compiler-throughput | none (Node-only) | seven real production compiler pipelines, cold/warm/incremental transformations, 10/100/1,000 components, and heap diagnostics |
 | `tsrx-component-graph` | tsrx-component-graph | none (Node-only) | 2,400-component live-import propagation with dependent-first vs dependency-first declarations |
 | `tsrx-void-memo-aliases` | tsrx-void-memo-aliases | none (Node-only) | production void-export classification for 250/1,000 exact local memo aliases in both declaration orders |
