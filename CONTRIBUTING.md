@@ -14,8 +14,10 @@ behavior that looks like a bug is sometimes the contract. Read
 
 - Hooks are keyed by a compiler-assigned call-site slot, not call order, so a
   hook may sit behind a condition or after an early return.
-- An omitted dependency array is inferred by the compiler. An explicit array is
-  never rewritten, and `null` means "run every render".
+- The compiler infers omitted hook dependencies. In default mode, an explicit
+  array controls reruns and `null` means "run every render". In Strong mode,
+  effects and imperative handles require inferred dependencies or an explicit
+  array the compiler can prove equivalent.
 - `useState` and `useReducer` return three members: `[state, update, getState]`.
 - Events are native and delegated. There is no synthetic `onChange`: `onInput`
   is the per-keystroke handler and native `change` fires on blur.
