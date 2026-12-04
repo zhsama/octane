@@ -38,8 +38,9 @@ function AnimatedCard() @{
 `useGSAP` accepts the same callback, dependency-array, and config forms as
 `@gsap/react` 2.1.2. Config supports `scope`, `dependencies`, and
 `revertOnUpdate`. The returned `context` and `contextSafe` identities remain
-stable for the component lifetime, and GSAP context cleanup runs on dependency
-replacement and unmount.
+stable for the component lifetime. With a nonempty dependency array, the callback
+runs again when a dependency changes. By default the context reverts on unmount.
+Set `revertOnUpdate: true` to also revert before the callback runs on an update.
 
 `useGSAP.register(gsapInstance)` selects a GSAP instance explicitly.
 `useGSAP.headless` is `true`, matching the upstream package contract.
