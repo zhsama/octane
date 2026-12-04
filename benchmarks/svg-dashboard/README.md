@@ -1,10 +1,9 @@
 # svg-dashboard bench
 
 A hand-rolled-SVG observability dashboard (no d3 / recharts / visx — every
-path, transform, and label string is built by first-party code), implemented
-four times with byte-identical rendered DOM: `octane-tsrx`, `react` (19),
-`solid` (2.0 beta), and `svelte` (5). It is the suite that stresses SVG
-rendering and updates: static SVG structure is nearly free in octane (a
+path, transform, and label string is built by first-party code). The `octane-tsrx`,
+`react`, `solid`, `svelte`, and `inferno` fixtures produce matching normalized
+SVG element trees. The suite stresses SVG rendering and updates: static SVG structure is nearly free in octane (a
 namespace-flagged template clone), so almost everything interesting lives in
 the update paths this app churns.
 
@@ -60,7 +59,8 @@ the two sides of a ratio guard share the runner's state.
 
 ## Correctness gates (all untimed, all fatal)
 
-1. `data.js`/`ops.js` md5-identical across the four fixtures.
+1. A source check compares the MD5 of `data.js` and `ops.js` across the
+   `octane-tsrx`, `react`, `solid`, and `svelte` fixtures.
 2. **Node replay**: the harness imports the same shared ops module, replays
    the scripted gate sequence, and compares the DOM byte-for-byte — every
    series `d`, node/icon transform, class string, icon variant, style value,
@@ -73,7 +73,7 @@ the two sides of a ratio guard share the runner's state.
    `SVGAnimatedString`).
 5. **Cross-flavor DOM parity**: a canonical serialization (namespace, tag,
    sorted attributes with normalized `style`, per-element text) must hash
-   identically across all four fixtures at mount AND after the sequence.
+   identically across all five browser fixtures at mount and after the sequence.
 6. **Layout-read ban**: `getBBox`/`getBoundingClientRect` are instrumented
    during the gate pass; fixtures must position everything from data
    coordinates (a layout read inside the timed window would swamp samples
@@ -159,17 +159,19 @@ node benchmarks/bench.mjs svg-dashboard            # via the unified runner
 node benchmarks/bench.mjs svg-dashboard --quick
 ```
 
-Standalone (servers first):
+For a standalone run, build the fixtures and start each preview in its own terminal.
 
 ```bash
+pnpm --filter '*-svg-dashboard-bench' build
 pnpm --filter octane-tsrx-svg-dashboard-bench preview   # :5302
 pnpm --filter react-svg-dashboard-bench preview         # :5303
 pnpm --filter solid-svg-dashboard-bench preview         # :5304
 pnpm --filter svelte-svg-dashboard-bench preview        # :5305
-node benchmarks/svg-dashboard/run.mjs 20
+pnpm --filter inferno-svg-dashboard-bench preview       # :5324
 ```
 
-The comparative flavor set is octane/react/solid/svelte (no preact, ripple,
-or vue-vapor): the suite needs one VDOM baseline, one fine-grained baseline,
-and one compiled per-binding baseline — additional columns would quadruple a
-four-implementation app for no additional coverage of octane internals.
+With the five previews running, launch the harness from the repository root.
+
+```bash
+node benchmarks/svg-dashboard/run.mjs 20
+```
