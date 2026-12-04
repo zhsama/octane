@@ -40,16 +40,17 @@ codebase's existing cross-instance discipline (`CONTEXT_TAG`,
 
 ```ts
 // packages/octane/src/context-epoch.ts
-const EPOCH_CELL: { value: number } = ((globalThis as any)[
+export const EPOCH_CELL: { value: number } = ((globalThis as any)[
 	Symbol.for('octane.contextEpoch')
 ] ??= { value: 0 });
 export function contextEpochNow(): number { return EPOCH_CELL.value; }
 export function bumpContextEpoch(): void { EPOCH_CELL.value++; }
 ```
 
-An imported `let` cannot share state across copies, so readers go through the
-accessor rather than the binding. Skewed copies sharing the cell only observe
-foreign bumps as "epoch moved" — strictly the conservative direction.
+[List reconciliation](../../../packages/octane/src/runtime/lists.ts) and other hot
+paths import the cell and read `EPOCH_CELL.value` directly. The
+`contextEpochNow()` accessor reads the same cell. A bump from another copy
+therefore invalidates the local stamp even when the copies are different versions.
 
 ## Applicability
 
