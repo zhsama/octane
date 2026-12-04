@@ -361,7 +361,12 @@ runtime pair in test order. `react-parity:test` verifies that every required
 differential mount fixture/cache pair, including package-specific rigs, has a
 matching top-level awaited preload.
 
-## Adding or changing a binding
+## Adding or changing a binding's React parity lane
+
+Use these steps when a binding has executable React parity evidence. Direct
+upstream exports and Octane adapters can use ordinary package-consumption and
+lifecycle tests. Check which evidence each surface needs in the
+[binding ownership guide](../.rulesync/skills/update-bindings/references/ownership-and-removal.md).
 
 1. Define the complete local project and its aliases/setup in
    `vitest.config.js`. Put differential tests and their `globalSetup` in a
