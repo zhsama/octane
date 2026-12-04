@@ -3,8 +3,8 @@ import { BINDING_COUNT } from '../../../content/bindings.ts';
 
 const FEATURES = [
 	{
-		title: 'No rules of hooks',
-		body: 'Forget dependency arrays and rigid hook rules. The compiler tracks what your effects, memos, and callbacks use automatically, so hooks can safely live inside conditions or after early returns.',
+		title: 'Conditional hooks',
+		body: 'Hooks can run inside conditions and after early returns. When each list item needs its own state, use a keyed @for block or a child component.',
 	},
 	{
 		title: 'Parallel async',

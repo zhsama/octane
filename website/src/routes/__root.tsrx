@@ -187,7 +187,7 @@ export const Route = createRootRoute({
 			{
 				name: 'description',
 				content:
-					"Octane — React's programming model, compiled ahead of time. No VDOM, no rules of hooks.",
+					"Octane — React's programming model, compiled to direct DOM updates. Hooks can run conditionally.",
 			},
 			{ title: DEFAULT_TITLE },
 			{
@@ -204,7 +204,8 @@ export const Route = createRootRoute({
 			},
 			{
 				property: 'og:description',
-				content: "React's programming model, compiled ahead of time. No VDOM, no rules of hooks.",
+				content:
+					"React's programming model, compiled to direct DOM updates. Hooks can run conditionally.",
 			},
 			{
 				property: 'og:image',

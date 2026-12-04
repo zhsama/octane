@@ -277,9 +277,7 @@ describe('website routes', () => {
 		// The redesign uses one full-width top bar across every route (no docs-only width).
 		expect(container.querySelector('.topnav-inner')).toBeTruthy();
 		expect(container.querySelector('.hero h1')?.textContent?.trim()).toBeTruthy();
-		expect(container.textContent).toContain(
-			'No virtual DOM, rules of hooks, or dependency arrays you have to maintain yourself.',
-		);
+		expect(container.textContent).toContain('Hooks can run inside conditions.');
 		const heroActions = container.querySelector('.hero-actions')!;
 		expect(findLink(heroActions, '/docs/quick-start')).toBeTruthy();
 		expect(findLink(heroActions, '/docs/differences-from-react')).toBeTruthy();

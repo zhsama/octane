@@ -75,9 +75,7 @@ export function Proven() @{
 			</div>
 			<div class="proven-stat">
 				<span class="proven-number">0</span>
-				<span class="proven-label">
-					rules of hooks. Put hooks behind conditions or after an early return.
-				</span>
+				<span class="proven-label">hook calls you need to move when adding an early return.</span>
 			</div>
 			<div class="proven-stat">
 				<span class="proven-number">{BINDING_COUNT + ''}</span>

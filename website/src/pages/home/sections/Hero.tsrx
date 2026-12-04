@@ -201,7 +201,7 @@ export function Hero() @{
 						{'Inferno'}
 					</a>
 					{
-						', built around the same focus on performance. It brings React’s hooks, Suspense, and actions to a compiler-first architecture. No virtual DOM, rules of hooks, or dependency arrays you have to maintain yourself. The compiler tracks what your code uses automatically.'
+						', built around the same focus on performance. It brings React’s hooks, Suspense, and actions to a compiler-first architecture. Hooks can run inside conditions. The compiler infers effect dependencies and emits direct DOM updates.'
 					}
 				</p>
 				<div class="hero-actions">
