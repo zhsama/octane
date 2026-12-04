@@ -4,83 +4,30 @@ Use this when a user wants a React ecosystem library to work in their Octane app
 
 ## Check for an official binding first
 
-These libraries already have maintained Octane ports. Install the binding instead
-of bridging by hand:
+Call `octane_bindings` and look up the React package. The local server returns
+a flat map that includes upstream-maintained adapters. The hosted server's
+`reactToOctane` map covers the Octane binding catalog. If a name is missing
+there, call `octane_bridge_scan` with the React `source` and its `packageName`.
+Check the returned `existingBinding` for an upstream adapter such as
+`@tanstack/octane-table`.
 
-| React package | Octane binding |
-| --- | --- |
-| `zustand` | `@octanejs/zustand` |
-| `jotai` | `@octanejs/jotai` |
-| `@effect/atom-react` | `@octanejs/effect-atom` |
-| `@pierre/trees/react` | `@octanejs/pierre-trees` |
-| `@apollo/client` | `@octanejs/apollo-client` |
-| `@tanstack/ai-react` | `@tanstack/ai-octane` |
-| `@tanstack/react-form` | `@octanejs/tanstack-form` |
-| `@tanstack/react-query` | `@octanejs/tanstack-query` |
-| `@tanstack/react-router` | `@octanejs/tanstack-router` |
-| `@tanstack/react-store` | `@tanstack/octane-store` |
-| `@tanstack/react-table` | `@tanstack/octane-table` |
-| `@tanstack/react-virtual` | `@octanejs/tanstack-virtual` |
-| `@legendapp/list/react` | `@octanejs/legendapp-list` |
-| `framer-motion` / `motion` | `@octanejs/motion` |
-| `@stylexjs/stylex` | `@octanejs/stylex` |
-| `styled-components` | `@octanejs/styled-components` |
-| `react-router` / `react-router-dom` | `@octanejs/remix-router` |
-| `@lexical/react` | `@octanejs/lexical` |
-| `@monaco-editor/react` | `@octanejs/monaco-editor` |
-| `lucide-react` | `@octanejs/lucide` |
-| `@floating-ui/react` | `@octanejs/floating-ui` |
-| `radix-ui` | `@octanejs/radix` |
-| `react-i18next` | `@octanejs/i18next` |
-| `react-hook-form` | `@octanejs/hook-form` |
-| `@base-ui-components/react` | `@octanejs/base-ui` |
-| `@dnd-kit/react` | `@octanejs/dnd-kit` |
-| `@dnd-kit/core` | `@octanejs/dnd-kit-core` |
-| `@dnd-kit/sortable` | `@octanejs/dnd-kit-sortable` |
-| `@dnd-kit/modifiers` | `@octanejs/dnd-kit-modifiers` |
-| `@dnd-kit/utilities` | `@octanejs/dnd-kit-utilities` |
-| `@dnd-kit/accessibility` | `@octanejs/dnd-kit-accessibility` |
-| `sonner` | `@octanejs/sonner` |
-| `react-hot-toast` | `@octanejs/hot-toast` |
-| `next-themes` | `@octanejs/next-themes` |
-| `streamdown` | `@octanejs/streamdown` |
-| `@streamdown/code` | `@octanejs/streamdown/code` |
-| `@streamdown/math` | `@octanejs/streamdown/math` |
-| `@streamdown/mermaid` | `@octanejs/streamdown/mermaid` |
-| `@streamdown/cjk` | `@octanejs/streamdown/cjk` |
-| `recharts` | `@octanejs/recharts` |
-| `react-resizable-panels` | `@octanejs/resizable-panels` |
-| `@react-three/fiber` | `@octanejs/three` |
-| `@visx/*` | `@octanejs/visx` |
-| `react-redux` | `@octanejs/redux` |
-| `@reduxjs/toolkit` | `@octanejs/redux-toolkit` |
-| `@testing-library/react` | `@octanejs/testing-library` |
-| `@mdx-js/react` | `@octanejs/mdx` |
-| `ink` | `@octanejs/ink` |
+For a package that needs inspection, use the scanner available on your server.
 
-The `octane_bindings` tool returns the same map machine-readably. For anything
-else, run the `octane_bridge_react_package` tool to get a scan of the
-package's React API usage and a tailored plan, then follow the workflow below.
+- **Local stdio server** — Call `octane_bridge_react_package` with `package`
+  for an installed npm package or `path` for a local source directory.
+  `projectRoot` sets the base for package resolution.
+- **Hosted server** — Call `octane_bridge_scan` with the React `source`. Supply
+  `packageName` to include the binding and vanilla-core lookups.
 
-## Mental model
+## Choose how the component runs
 
-Octane is a compiler framework, not a runtime VDOM. Two consequences drive
-everything:
+To use an existing React component in an Octane app, `ReactCompat` from
+`octane/react` hosts it with React and React DOM. React owns the subtree's
+hooks, events, and DOM. See the [interop guide](https://octanejs.dev/docs/react-compat).
 
-1. Compiled React JSX (`jsx()` / `createElement` trees) cannot render on Octane.
-   Components must be authored in `.tsrx` (or `.tsx` compiled by the Octane
-   compiler).
-2. Every Octane hook call is bound to a compiler-injected slot. A slotless
-   `useState(0)` coming from a React build throws immediately.
-
-So a bridge never means "run the React package unchanged". It means:
-
-- Reuse the package's framework-agnostic core verbatim (store, query client,
-  state machine, form engine). Code with zero `react` imports runs on Octane
-  as-is.
-- Re-implement the thin React binding layer (usually a handful of hooks) against
-  Octane's identically named hooks.
-- Re-author any shipped JSX components in `.tsrx`.
+For a native Octane port, reuse framework-independent modules, implement the
+React adapter's hooks against Octane, and compile the component source with
+Octane. Follow the workflow below for this path.
 
 ## Workflow
 
@@ -89,23 +36,17 @@ So a bridge never means "run the React package unchanged". It means:
    `*-core` dependency, or a pure internal module). Identify the React surface:
    hooks, components, providers, portals, refs.
 
-2. **Bridge from the pinned upstream source, not from memory.** Fix the exact
-   upstream version you are bridging and copy that release's React binding source
-   into your repository next to your port, for example
-   `src/vendor/<package>@<version>/`, keeping the upstream LICENSE and leaving
-   the copy unmodified. Put each Octane module beside the upstream module it
-   replaces, and work through them one by one. A bridge written from the README
-   or from type declarations covers the demo path and silently drops the rest of
-   the API. Anything you cannot reach (React internals, class components,
-   synthetic-event timing) goes in a short divergence note next to the port, with
-   what to do instead. On an upgrade, re-copy at the new version: the diff
-   against the old copy is your work list.
-   Inspect both the published package and the canonical repository at the pinned
-   tag. Do not assume the registry artifact contains source, tests, fixtures,
-   snapshots, or runner configuration; fetch missing evidence from the tagged
-   repository and record which artifact supplied it.
+2. **Work from a pinned upstream release.** Compare the published package with
+   its tagged repository to find the source, tests, fixtures, and runner
+   configuration. Record the version, the immutable source identity, and which
+   artifact supplied each piece of evidence. Reuse framework-independent
+   dependencies through their published imports. For code you copy or adapt,
+   verify its license and preserve the required notices. Map each upstream
+   surface to the port and record observable divergences. In the Octane
+   monorepo, load the `octane-react-library-port` skill for these requirements.
 
-3. **Map the React APIs.** Same-name and same-semantics in Octane: `useState`,
+3. **Map the React APIs.** Octane exports many familiar names. Consult the
+   `react-divergences` skill for differences in their contracts. Available APIs include `useState`,
    `useReducer`, `useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useMemo`,
    `useCallback`, `useRef`, `useContext`, `useId`, `useImperativeHandle`,
    `useSyncExternalStore` (full React 19 shape, including `getServerSnapshot`),
@@ -132,25 +73,11 @@ So a bridge never means "run the React package unchanged". It means:
    - StrictMode double-invoke: does not exist; delete test expectations that
      count double renders.
 
-5. **Custom hooks in plain `.ts` files.** Octane's compiler auto-slots hook
-   calls in files it compiles. A binding published as plain `.ts` that calls
-   hooks internally must forward the caller's slot: accept a trailing `slot`
-   argument and derive stable child slots per call site. The convention used by
-   the official bindings:
-
-   ```ts
-   import { subSlot, useMemo, useRef } from 'octane';
-
-   export function useControllableState(opts, slot?: symbol) {
-   	const valueRef = useRef(opts.defaultValue, subSlot(slot, 'value'));
-   	return useMemo(() => build(valueRef), [opts.value], subSlot(slot, 'memo'));
-   }
-   ```
-
-   Callers compiled from `.tsrx`/`.tsx` pass their injected slot automatically as
-   the trailing argument when the hook file itself is excluded from the compiler's
-   auto-slotting pass. The simpler alternative: keep the binding in compiled
-   files so slots are injected for you.
+5. **Custom hooks in plain `.ts` files.** The compiler can assign slots to hook
+   calls in compiled `.ts` and `.js` modules. If a binding already declares
+   hand-slotted sources in `package.json` under `octane.hookSlots.manual`,
+   preserve the trailing caller slot and derive a distinct `subSlot` for each
+   internal hook call in those files.
 
 6. **Re-author shipped components in `.tsrx`.** `props.children` works, refs are
    props, lists use `@for (const x of xs; key x.id) { }`, conditionals use
@@ -178,9 +105,12 @@ So a bridge never means "run the React package unchanged". It means:
 
 ## Verdict guide for the scan tool
 
-- `bridgeable`: only same-name hooks used; a mechanical rename of imports to
-  `octane` plus a `.tsrx` re-author of components is enough.
-- `bridgeable-with-rewrites`: needs the `forwardRef` / event / `react-dom/server`
-  import rewrites above, but no architectural blockers.
-- `needs-rework`: class components, `findDOMNode`, or React internals. Bridge
-  the core, redesign the binding.
+The scanner classifies the React usage it recognizes in the supplied source.
+Check the package's behavior and upstream tests before estimating porting work.
+
+- `needs-rework` means the scan found an unsupported API, such as a rendered
+  `SuspenseList`.
+- `bridgeable-with-rewrites` means the scan found a class component or an API
+  marked `rewrite` or `partial`, such as `findDOMNode`, with no unsupported API.
+- `bridgeable` is the remaining case, including source with no recognized
+  React API calls.
