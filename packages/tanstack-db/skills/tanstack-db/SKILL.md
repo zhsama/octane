@@ -1,30 +1,26 @@
 ---
 name: tanstack-db
 description: >
-  Octane bindings for TanStack DB. useLiveQuery hook with dependency arrays
-  (8 overloads: query function, config object, pre-created collection,
-  disabled state via returning undefined/null). useLiveSuspenseQuery for
-  Octane Suspense with Error Boundaries (data always defined).
-  useLiveInfiniteQuery for cursor-based pagination (pageSize, fetchNextPage,
-  hasNextPage, isFetchingNextPage). usePacedMutations for debounced Octane
-  state updates. Return shape: data, state, collection, status, isLoading,
-  isReady, isError. Import from @octanejs/tanstack-db (re-exports all of
-  @tanstack/db).
+  Use @octanejs/tanstack-db for live queries in Octane components, Suspense,
+  windowed pagination, query effects, and paced optimistic mutations. The
+  binding also re-exports the framework-independent @tanstack/db APIs.
 type: framework
 library: db
 framework: octane
-library_version: '0.6.0'
+library_version: '0.7.0'
 requires:
   - db-core
 sources:
-  - 'TanStack/db:docs/framework/octane/overview.md'
-  - 'TanStack/db:docs/guides/live-queries.md'
-  - 'TanStack/db:packages/octane-db/src/useLiveQuery.ts'
-  - 'TanStack/db:packages/octane-db/src/useLiveInfiniteQuery.ts'
-  - 'TanStack/db:packages/octane-db/src/useLiveQueryEffect.ts'
+  - 'octanejs/octane:packages/tanstack-db/src/useLiveQuery.ts'
+  - 'octanejs/octane:packages/tanstack-db/src/useLiveSuspenseQuery.ts'
+  - 'octanejs/octane:packages/tanstack-db/src/useLiveInfiniteQuery.ts'
+  - 'octanejs/octane:packages/tanstack-db/src/usePacedMutations.ts'
+  - 'octanejs/octane:packages/tanstack-db/src/useLiveQueryEffect.ts'
 ---
 
-This skill builds on db-core. Read it first for collection setup, query builder, and mutation patterns.
+The installed `@tanstack/db` package supplies `skills/db-core/SKILL.md` and
+its sub-skills for collection setup, queries, and mutations. It also ships
+`skills/meta-framework/SKILL.md` for router preloading.
 
 # TanStack DB — Octane
 
@@ -132,6 +128,11 @@ const { data } = useLiveSuspenseQuery(
 
 ### useLiveInfiniteQuery
 
+Order the query and set `pageSize`. The hook asks for one extra row to
+determine `hasNextPage`. Calling `fetchNextPage()` expands the live window
+from offset zero. The `getNextPageParam` option is accepted by the type and
+the controller does not call it.
+
 ```tsx
 const { data, fetchNextPage, hasNextPage, isFetchingNextPage } =
   useLiveInfiniteQuery(
@@ -143,11 +144,9 @@ const { data, fetchNextPage, hasNextPage, isFetchingNextPage } =
     { pageSize: 20 },
     [category],
   )
-
-// data is the flat array of all loaded pages
-// fetchNextPage() loads the next page
-// hasNextPage is true when more data is available
 ```
+
+`data` contains the visible rows as a flat array. The extra row is excluded.
 
 ### usePacedMutations
 
@@ -167,7 +166,7 @@ const mutate = usePacedMutations({
 })
 
 // In handler:
-<textarea onChange={(e) => mutate(e.target.value)} />
+<textarea onInput={(e) => mutate(e.currentTarget.value)} />
 ```
 
 ### useLiveQueryEffect
@@ -298,12 +297,11 @@ const { data } = useLiveQuery(
       ),
   [userId, filter],
 )
-
-// Empty array = static query, never re-runs
-const { data } = useLiveQuery((q) => q.from({ todo: todoCollection }), [])
-
-// No array = re-runs on every render (usually wrong)
 ```
+
+For a query function, omitting the array is equivalent to passing `[]`.
+The hook reuses the query across renders and continues publishing live row
+updates. Include captured props or state to rebuild the query when they change.
 
 ### Suspense + Error Boundary
 
@@ -353,7 +351,7 @@ const { data } = useLiveQuery(
 
 When the query uses external state not in the deps array, the query won't re-run when that value changes, showing stale results.
 
-Source: docs/framework/octane/overview.md
+See the [Octane hook implementation](../../src/useLiveQuery.ts).
 
 ### HIGH useLiveSuspenseQuery without Error Boundary
 
@@ -375,51 +373,21 @@ Correct:
 </ErrorBoundary>
 ```
 
-`useLiveSuspenseQuery` throws errors during rendering. Without an Error Boundary, the entire app crashes.
-
-Source: docs/guides/live-queries.md
+A failed query throws during render. A surrounding error boundary can show
+local recovery UI while the rest of the page stays mounted. See the
+[Octane Suspense hook](../../src/useLiveSuspenseQuery.ts).
 
 ### HIGH "Not a Collection" error from duplicate @tanstack/db
 
-If `useLiveQuery` throws `InvalidSourceError: The value provided for alias "todo" is not a Collection`, it usually means two copies of `@tanstack/db` are installed. The collection was created by one copy, but `useLiveQuery` checks `instanceof` against the other.
+The query builder checks the identity of collections passed to `.from()`.
+A collection created by a second copy of `@tanstack/db` can therefore raise
+`InvalidSourceError`. The development build can also report
+`DuplicateDbInstanceError` in the browser.
 
-In dev mode, TanStack DB also throws `DuplicateDbInstanceError` if two instances are detected.
-
-**Diagnose:**
-
-```bash
-pnpm ls @tanstack/db
-```
-
-If multiple versions appear, fix with one of:
-
-**pnpm overrides** (in root package.json):
-
-```json
-{
-  "pnpm": {
-    "overrides": {
-      "@tanstack/db": "^0.6.0"
-    }
-  }
-}
-```
-
-**Vite resolve.alias** (in vite.config.ts):
-
-```ts
-import path from 'path'
-
-export default defineConfig({
-  resolve: {
-    alias: {
-      '@tanstack/db': path.resolve('./node_modules/@tanstack/db'),
-    },
-  },
-})
-```
-
-The root cause is typically a dependency that bundles its own copy instead of declaring `@tanstack/db` as a `peerDependency`.
+Use `pnpm why @tanstack/db` to find the dependency paths. Align compatible
+versions and ensure the app and its collection adapters resolve the same
+instance. Check the version range declared by the installed Octane binding
+before overriding a dependency.
 
 ### HIGH Tension: Query expressiveness vs. IVM constraints
 
