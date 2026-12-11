@@ -4,7 +4,8 @@ import {
 	rendererBoundaryOwnerDiagnostic,
 } from './renderer-boundaries.js';
 import { lowerUniversalRendererRegionAst } from './compile-universal.js';
-import { builders as b, clone_ast_node, parseModule } from '@tsrx/core';
+import { builders as b, clone_ast_node } from '@tsrx/core';
+import { parseModule } from '#octane/compiler-parser';
 
 const DOM_RENDERER = Object.freeze({ id: 'dom', module: 'octane', target: 'dom' });
 const AUTO_RUNTIME_HOOKS = new Set([

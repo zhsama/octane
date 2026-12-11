@@ -1,4 +1,4 @@
-import { parseModule } from '@tsrx/core';
+import { parseModule } from '#octane/compiler-parser';
 import { createLexicalAnalysis } from './compile-universal.js';
 
 const CSS_MODULE_REQUEST = /\.module\.(?:css|less|sass|scss|styl|stylus|pcss|postcss)(?:$|[?#])/;

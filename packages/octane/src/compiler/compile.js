@@ -5158,38 +5158,86 @@ function classifyStableHookfulChildCalls(moduleBody, ctx) {
 		});
 	}
 
-	let changed = true;
-	while (changed) {
-		changed = false;
-		for (const [name, candidate] of candidates) {
-			for (const edge of candidate.dependencies) {
-				if (!candidates.has(tagBindingName(edge))) {
-					candidates.delete(name);
-					changed = true;
-					break;
-				}
+	// Prune candidates with any non-candidate dependency via reverse-edge BFS.
+	const candidateDependents = new Map();
+	const pruneQueue = [];
+	for (const [name, candidate] of candidates) {
+		let valid = true;
+		for (const edge of candidate.dependencies) {
+			const depName = tagBindingName(edge);
+			if (!candidates.has(depName)) {
+				valid = false;
+				break;
 			}
+			let dependents = candidateDependents.get(depName);
+			if (dependents === undefined) candidateDependents.set(depName, (dependents = []));
+			dependents.push(name);
+		}
+		if (!valid) {
+			candidates.delete(name);
+			pruneQueue.push(name);
 		}
 	}
-	changed = true;
-	while (changed) {
-		changed = false;
-		for (const candidate of candidates.values()) {
-			for (const edge of candidate.dependencies) {
-				const child = candidates.get(tagBindingName(edge));
-				for (const capture of child.captures) {
-					if (!candidate.captures.has(capture)) {
-						candidate.captures.add(capture);
-						changed = true;
-					}
-				}
-				for (const publication of child.publications) {
-					if (!candidate.publications.has(publication)) {
-						candidate.publications.add(publication);
-						changed = true;
-					}
-				}
+	for (let index = 0; index < pruneQueue.length; index++) {
+		const removed = pruneQueue[index];
+		for (const parentName of candidateDependents.get(removed) ?? []) {
+			if (!candidates.has(parentName)) continue;
+			candidates.delete(parentName);
+			pruneQueue.push(parentName);
+		}
+	}
+	// Propagate captures and publications incrementally along reverse edges.
+	const propDependents = new Map();
+	const propState = new Map();
+	const propQueue = [];
+	const enqueueProp = (name, state) => {
+		if (state.queued) return;
+		state.queued = true;
+		propQueue.push(name);
+	};
+	for (const [name, candidate] of candidates) {
+		const state = {
+			candidate,
+			pendingCaptures: [...candidate.captures],
+			pendingPublications: [...candidate.publications],
+			queued: false,
+		};
+		propState.set(name, state);
+		if (state.pendingCaptures.length > 0 || state.pendingPublications.length > 0) {
+			enqueueProp(name, state);
+		}
+		for (const edge of candidate.dependencies) {
+			const depName = tagBindingName(edge);
+			let dependents = propDependents.get(depName);
+			if (dependents === undefined) propDependents.set(depName, (dependents = []));
+			dependents.push(name);
+		}
+	}
+	for (let index = 0; index < propQueue.length; index++) {
+		const name = propQueue[index];
+		const state = propState.get(name);
+		state.queued = false;
+		const pendingCaptures = state.pendingCaptures;
+		const pendingPublications = state.pendingPublications;
+		state.pendingCaptures = [];
+		state.pendingPublications = [];
+		for (const parentName of propDependents.get(name) ?? []) {
+			const parentState = propState.get(parentName);
+			const parent = parentState.candidate;
+			let changed = false;
+			for (const capture of pendingCaptures) {
+				if (parent.captures.has(capture)) continue;
+				parent.captures.add(capture);
+				parentState.pendingCaptures.push(capture);
+				changed = true;
 			}
+			for (const publication of pendingPublications) {
+				if (parent.publications.has(publication)) continue;
+				parent.publications.add(publication);
+				parentState.pendingPublications.push(publication);
+				changed = true;
+			}
+			if (changed) enqueueProp(parentName, parentState);
 		}
 	}
 	for (const [name, candidate] of candidates) {
@@ -9132,20 +9180,39 @@ function compileInternal(
 	// point so declaration order and mutually recursive pure components do not
 	// matter. Imported components remain an explicit pure-render contract; the
 	// runtime still taints known custom-comparator/Suspense/transition boundaries.
-	let autoMemoChanged = true;
-	while (autoMemoChanged) {
-		autoMemoChanged = false;
-		for (const [, info] of ctx.componentInfo) {
-			if (!info.autoMemoSafe) continue;
-			for (const name of info.autoMemoComponentDeps) {
-				if (ctx.componentInfo.get(name)?.autoMemoSafe !== true) {
-					info.autoMemoSafe = false;
-					info.autoMemoCaptures = [];
-					info.autoMemoImportedComponents = [];
-					autoMemoChanged = true;
-					break;
-				}
+	// Purity is transitive for same-module component calls. Propagate unsafe seeds
+	// backward along reverse edges in O(V + E) so declaration order cannot cause
+	// whole-module rescans while safe mutually recursive cycles stay safe.
+	const autoMemoUnsafeDependents = new Map();
+	const autoMemoUnsafeQueue = [];
+	for (const [name, info] of ctx.componentInfo) {
+		if (!info.autoMemoSafe) continue;
+		let safe = true;
+		for (const depName of info.autoMemoComponentDeps) {
+			if (ctx.componentInfo.get(depName)?.autoMemoSafe !== true) {
+				safe = false;
+				break;
 			}
+			let dependents = autoMemoUnsafeDependents.get(depName);
+			if (dependents === undefined) autoMemoUnsafeDependents.set(depName, (dependents = []));
+			dependents.push(name);
+		}
+		if (!safe) {
+			info.autoMemoSafe = false;
+			info.autoMemoCaptures = [];
+			info.autoMemoImportedComponents = [];
+			autoMemoUnsafeQueue.push(name);
+		}
+	}
+	for (let index = 0; index < autoMemoUnsafeQueue.length; index++) {
+		const unsafeName = autoMemoUnsafeQueue[index];
+		for (const parentName of autoMemoUnsafeDependents.get(unsafeName) ?? []) {
+			const parentInfo = ctx.componentInfo.get(parentName);
+			if (!parentInfo.autoMemoSafe) continue;
+			parentInfo.autoMemoSafe = false;
+			parentInfo.autoMemoCaptures = [];
+			parentInfo.autoMemoImportedComponents = [];
+			autoMemoUnsafeQueue.push(parentName);
 		}
 	}
 	// Pull live imported captures through the safe same-module call graph. Work
@@ -9238,21 +9305,48 @@ function compileInternal(
 	// base) stays false. Runs before lowering, so call sites, the `$$singleRoot`
 	// module-tail stamps, and the @for item proof all consume the widened result
 	// through the existing channels.
-	let singleRootChanged = true;
-	while (singleRootChanged) {
-		singleRootChanged = false;
-		for (const [, info] of ctx.componentInfo) {
-			if (info.singleRoot === true || info.singleRootIfDeps == null) continue;
-			let proven = true;
-			for (const name of info.singleRootIfDeps) {
-				if (ctx.componentInfo.get(name)?.singleRoot !== true) {
-					proven = false;
-					break;
-				}
+	const singleRootDependents = new Map();
+	const singleRootRemaining = new Map();
+	const singleRootQueue = [];
+	for (const [name, info] of ctx.componentInfo) {
+		if (info.singleRoot === true || info.singleRootIfDeps == null) continue;
+		let unresolved = 0;
+		let impossible = false;
+		const seenDeps = new Set();
+		for (const depName of info.singleRootIfDeps) {
+			if (seenDeps.has(depName)) continue;
+			seenDeps.add(depName);
+			const dep = ctx.componentInfo.get(depName);
+			if (dep === undefined) {
+				impossible = true;
+				break;
 			}
-			if (proven) {
-				info.singleRoot = true;
-				singleRootChanged = true;
+			if (dep.singleRoot !== true) {
+				unresolved++;
+				let dependents = singleRootDependents.get(depName);
+				if (dependents === undefined) singleRootDependents.set(depName, (dependents = []));
+				dependents.push(name);
+			}
+		}
+		if (impossible) continue;
+		if (unresolved === 0) {
+			info.singleRoot = true;
+			singleRootQueue.push(name);
+		} else {
+			singleRootRemaining.set(name, unresolved);
+		}
+	}
+	for (let index = 0; index < singleRootQueue.length; index++) {
+		const provenName = singleRootQueue[index];
+		for (const parentName of singleRootDependents.get(provenName) ?? []) {
+			const remaining = singleRootRemaining.get(parentName);
+			if (remaining === undefined) continue;
+			if (remaining === 1) {
+				singleRootRemaining.delete(parentName);
+				ctx.componentInfo.get(parentName).singleRoot = true;
+				singleRootQueue.push(parentName);
+			} else {
+				singleRootRemaining.set(parentName, remaining - 1);
 			}
 		}
 	}
@@ -9267,19 +9361,34 @@ function compileInternal(
 		info.anchorlessRootShape = anchorlessRootShape(info.node);
 		info.anchorlessRootSafe = info.anchorlessRootShape !== null;
 	}
-	let anchorlessChanged = true;
-	while (anchorlessChanged) {
-		anchorlessChanged = false;
-		for (const [, info] of ctx.componentInfo) {
-			if (!info.anchorlessRootSafe) continue;
-			for (const name of info.anchorlessRootShape.edges) {
-				const dep = ctx.componentInfo.get(name);
-				if (dep !== undefined && dep.eligible === true && dep.anchorlessRootSafe !== true) {
-					info.anchorlessRootSafe = false;
-					anchorlessChanged = true;
-					break;
-				}
+	const anchorlessDependents = new Map();
+	const anchorlessUnsafeQueue = [];
+	for (const [name, info] of ctx.componentInfo) {
+		if (!info.anchorlessRootSafe) continue;
+		let safe = true;
+		for (const depName of info.anchorlessRootShape.edges) {
+			const dep = ctx.componentInfo.get(depName);
+			if (dep === undefined || dep.eligible !== true) continue;
+			if (dep.anchorlessRootSafe !== true) {
+				safe = false;
+				break;
 			}
+			let dependents = anchorlessDependents.get(depName);
+			if (dependents === undefined) anchorlessDependents.set(depName, (dependents = []));
+			dependents.push(name);
+		}
+		if (!safe) {
+			info.anchorlessRootSafe = false;
+			anchorlessUnsafeQueue.push(name);
+		}
+	}
+	for (let index = 0; index < anchorlessUnsafeQueue.length; index++) {
+		const unsafeName = anchorlessUnsafeQueue[index];
+		for (const parentName of anchorlessDependents.get(unsafeName) ?? []) {
+			const parentInfo = ctx.componentInfo.get(parentName);
+			if (!parentInfo.anchorlessRootSafe) continue;
+			parentInfo.anchorlessRootSafe = false;
+			anchorlessUnsafeQueue.push(parentName);
 		}
 	}
 

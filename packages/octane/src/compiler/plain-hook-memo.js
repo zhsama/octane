@@ -77,7 +77,15 @@ function collectUsedNames(ast) {
 
 function allocName(state, preferred) {
 	let name = preferred;
-	while (state.usedNames.has(name)) name += '$';
+	if (state.usedNames.has(name)) {
+		const suffixes = (state.nameSuffixes ??= new Map());
+		let suffix = suffixes.get(preferred) ?? 1;
+		do {
+			name = suffix === 1 ? `${preferred}$` : `${preferred}$${suffix}`;
+			suffix++;
+		} while (state.usedNames.has(name));
+		suffixes.set(preferred, suffix);
+	}
 	state.usedNames.add(name);
 	return name;
 }

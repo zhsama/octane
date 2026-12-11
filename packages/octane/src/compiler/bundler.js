@@ -13,7 +13,7 @@
 import * as nodeFs from 'node:fs';
 import * as nodeModule from 'node:module';
 import * as nodePath from 'node:path';
-import { parseModule } from '@tsrx/core';
+import { parseModule } from '#octane/compiler-parser';
 import {
 	compile,
 	compileForBundler,

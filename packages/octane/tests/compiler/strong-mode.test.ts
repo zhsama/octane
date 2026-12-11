@@ -3785,4 +3785,37 @@ export function App(props) @{
 			}),
 		);
 	});
+
+	it('preserves argument-context diagnostics across deep branching helper call DAGs', () => {
+		const depth = 22;
+		const helpers: string[] = [];
+		for (let i = 0; i < depth; i++) {
+			helpers.push(
+				`function h${i}(fn: (v: number) => void, x: number) { return h${i + 1}(fn, x) + h${i + 1}(fn, x + 1); }`,
+			);
+		}
+		helpers.push(`function h${depth}(fn: (v: number) => void, x: number) { fn(x); return x + 1; }`);
+
+		const cleanSource = `"use strong";
+import { useState } from 'octane';
+${helpers.join('\n')}
+function noop(_v: number) {}
+export function App() @{
+  const [n] = useState(1);
+  <div>{h0(noop, n) as unknown as string}</div>
+}`;
+		expect(() => compile(cleanSource, '/src/CleanDag.tsrx')).not.toThrow();
+
+		const impureSource = `"use strong";
+import { useState } from 'octane';
+${helpers.join('\n')}
+function noop(_v: number) {}
+export function App() @{
+  const [n, setN] = useState(1);
+  const a = h0(noop, n);
+  const b = h0(setN, n);
+  <div>{(a + b) as unknown as string}</div>
+}`;
+		expect(() => compile(impureSource, '/src/ImpureDag.tsrx')).toThrow(RENDER_STATE_UPDATE);
+	});
 });

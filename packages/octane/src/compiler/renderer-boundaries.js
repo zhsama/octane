@@ -6,7 +6,7 @@
  * imports and returns source ranges that a mixed-renderer lowering pass can
  * replace without guessing from JSX ancestry.
  */
-import { parseModule } from '@tsrx/core';
+import { parseModule } from '#octane/compiler-parser';
 
 const TRANSPARENT_TS_EXPRESSIONS = new Set([
 	'ParenthesizedExpression',

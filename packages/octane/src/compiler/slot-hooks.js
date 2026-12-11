@@ -13,7 +13,16 @@
 // production it reserves a collision-free runtime range because these arbitrary
 // helpers can execute in a Scope alongside code from any other source module.
 
-import { parseModule } from '@tsrx/core';
+import { parseModule as parseTsrxModule } from '@tsrx/core';
+import { parseModule as parseFastModule } from '#octane/compiler-parser';
+
+function parseModuleFast(source, id) {
+	try {
+		return parseFastModule(source, id);
+	} catch {
+		return parseTsrxModule(source, id);
+	}
+}
 import { HOOK_NAMES, hookSlotHash } from './compile.js';
 import { METHOD_DEP_IMPORT, annotateHookCalls } from './hook-deps.js';
 import { inlinePlainHookMemos } from './plain-hook-memo.js';
@@ -132,7 +141,7 @@ function collectVoidRootCandidates(ast) {
 export function findVoidRootImports(source, id) {
 	let ast;
 	try {
-		ast = parseModule(source, id);
+		ast = parseModuleFast(source, id);
 	} catch {
 		return [];
 	}
@@ -207,7 +216,7 @@ function collectVoidJsxImportCandidates(ast) {
 export function findVoidComponentImports(source, id) {
 	let ast;
 	try {
-		ast = parseModule(source, id);
+		ast = parseModuleFast(source, id);
 	} catch {
 		return [];
 	}
@@ -261,7 +270,15 @@ function collectIdentifierNames(root) {
 
 function allocSlotName(st, preferred) {
 	let name = preferred;
-	while (st.usedNames.has(name)) name += '$';
+	if (st.usedNames.has(name)) {
+		const suffixes = (st.nameSuffixes ??= new Map());
+		let suffix = suffixes.get(preferred) ?? 1;
+		do {
+			name = suffix === 1 ? `${preferred}$` : `${preferred}$${suffix}`;
+			suffix++;
+		} while (st.usedNames.has(name));
+		suffixes.set(preferred, suffix);
+	}
 	st.usedNames.add(name);
 	return name;
 }
@@ -1024,7 +1041,12 @@ export function slotHooks(source, id, options) {
 	}
 	let ast;
 	try {
-		ast = parseModule(source, id);
+		// inlinePlainHookMemos prints arbitrary TypeScript via esrap, which expects
+		// @tsrx/core's TypeScript AST shape; text-splicing paths use the native parser.
+		ast =
+			options?.inlineHookMemo === true && environment === 'client' && !options?.hmr && !options?.dev
+				? parseTsrxModule(source, id)
+				: parseModuleFast(source, id);
 	} catch {
 		return null; // let the normal pipeline surface the parse error
 	}
@@ -1106,14 +1128,53 @@ export function slotHooks(source, id, options) {
 	}
 	if (st.edits.length === 0) return null;
 
-	// Apply insertions right-to-left so earlier offsets stay valid.
-	st.edits.sort((a, b) => b.pos - a.pos);
-	let code = source;
-	for (const edit of st.edits) {
-		code =
-			code.slice(0, edit.pos) +
-			edit.text +
-			code.slice(edit.end === undefined ? edit.pos : edit.end);
+	// Apply edits in one linear pass when disjoint (preserving exact right-to-left
+	// tie-break order for multiple insertions at the same offset), falling back to
+	// right-to-left splicing only if any edit spans overlap.
+	const orderedEdits = st.edits.map((edit, order) => ({
+		pos: edit.pos,
+		end: edit.end,
+		text: edit.text,
+		order,
+	}));
+	orderedEdits.sort((a, b) => a.pos - b.pos || b.order - a.order);
+	let overlapping = false;
+	let checkCursor = 0;
+	let prevInsertPos = -1;
+	for (let i = 0; i < orderedEdits.length; i++) {
+		const edit = orderedEdits[i];
+		if (edit.pos < checkCursor || (edit.end !== undefined && edit.pos === prevInsertPos)) {
+			overlapping = true;
+			break;
+		}
+		if (edit.end === undefined) {
+			prevInsertPos = edit.pos;
+			checkCursor = edit.pos;
+		} else {
+			checkCursor = edit.end;
+		}
+	}
+	let code;
+	if (overlapping) {
+		st.edits.sort((a, b) => b.pos - a.pos);
+		code = source;
+		for (const edit of st.edits) {
+			code =
+				code.slice(0, edit.pos) +
+				edit.text +
+				code.slice(edit.end === undefined ? edit.pos : edit.end);
+		}
+	} else {
+		const chunks = [];
+		let cursor = 0;
+		for (let i = 0; i < orderedEdits.length; i++) {
+			const edit = orderedEdits[i];
+			if (edit.pos > cursor) chunks.push(source.slice(cursor, edit.pos));
+			chunks.push(edit.text);
+			cursor = edit.end === undefined ? edit.pos : edit.end;
+		}
+		if (cursor < source.length) chunks.push(source.slice(cursor));
+		code = chunks.join('');
 	}
 
 	// APPEND the slot consts (rather than prepend) so every original line number

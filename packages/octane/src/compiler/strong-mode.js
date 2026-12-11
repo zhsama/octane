@@ -385,6 +385,53 @@ export function analyzeStrongMode(ast, source, filename, options = {}) {
 	const mayHaveHoistedVars = source.includes('var');
 	const renderRoots = new WeakSet();
 	const renderOutputs = new WeakMap();
+	const statementAwaitsCache = new WeakMap();
+	const doWhileControlCache = new WeakMap();
+	const objectIds = new WeakMap();
+	let nextObjectId = 1;
+	function objectId(obj) {
+		if (obj == null) return 0;
+		let id = objectIds.get(obj);
+		if (id === undefined) {
+			id = nextObjectId++;
+			objectIds.set(obj, id);
+		}
+		return id;
+	}
+	function bindingCacheKey(binding) {
+		if (binding === OTHER_BINDING) return 'O';
+		if (binding === UNDEFINED_BINDING) return 'U';
+		if (binding === SNAPSHOT_BINDING) return 'S';
+		if (binding == null) return 'N';
+		if (binding.kind === 'constant') {
+			const p = binding.primitive;
+			if (p === UNKNOWN_PRIMITIVE) return `C:${binding.value}:?`;
+			return `C:${binding.value}:${typeof p}:${Object.is(p, -0) ? '-0' : String(p)}`;
+		}
+		if (binding.kind === 'callback') {
+			return `F:${objectId(binding.node)}:${objectId(binding.scope)}`;
+		}
+		if (binding.kind === 'effect-event') {
+			return `E:${bindingCacheKey(binding.callback)}`;
+		}
+		return `B:${objectId(binding)}`;
+	}
+	function argsCacheKey(node, args) {
+		if (args === null) return 'null';
+		const params = node.params ?? [];
+		const allSimple = params.every((parameter) => parameter.type === 'Identifier');
+		const count = allSimple ? params.length : args.length;
+		if (count === 0) return '';
+		let key = '';
+		for (let i = 0; i < count; i++) {
+			if (i > 0) key += '|';
+			key += bindingCacheKey(args[i] ?? UNDEFINED_BINDING);
+		}
+		return key;
+	}
+	const visitedCallbacks = new WeakMap();
+	const returnedCallableCache = new WeakMap();
+	let callbackCycles = 0;
 	function hasRenderOutput(fn) {
 		if (!FUNCTION_TYPES.has(fn?.type)) return false;
 		const known = renderOutputs.get(fn);
@@ -776,6 +823,15 @@ export function analyzeStrongMode(ast, source, filename, options = {}) {
 	}
 
 	function statementAlwaysAwaits(statement) {
+		if (statement == null || typeof statement !== 'object') return false;
+		const cached = statementAwaitsCache.get(statement);
+		if (cached !== undefined) return cached;
+		const result = computeStatementAlwaysAwaits(statement);
+		statementAwaitsCache.set(statement, result);
+		return result;
+	}
+
+	function computeStatementAlwaysAwaits(statement) {
 		switch (statement?.type) {
 			case 'ExpressionStatement':
 				return alwaysAwaits(statement.expression);
@@ -1214,12 +1270,30 @@ export function analyzeStrongMode(ast, source, filename, options = {}) {
 
 	function visitCallback(node, parentScope, phase, args = null) {
 		// Calling a generator creates an iterator; its body has not run yet.
-		if (node.generator === true || activeCallbacks.has(node)) return;
+		if (node.generator === true) return;
+		if (activeCallbacks.has(node)) {
+			callbackCycles++;
+			return;
+		}
+		const rev = scopeRevision(parentScope);
+		const key = `${objectId(parentScope)}:${rev}:${phase}:${currentFunctionChecksImpureCalls ? 1 : 0}:${objectId(currentRetainedRowScope)}:${argsCacheKey(node, args)}`;
+		let seen = visitedCallbacks.get(node);
+		if (seen !== undefined && seen.has(key)) return;
+		const cyclesBefore = callbackCycles;
+		const returnCyclesBefore = returnCycles;
 		activeCallbacks.add(node);
 		try {
 			visitFunction(node, parentScope, phase, args);
 		} finally {
 			activeCallbacks.delete(node);
+		}
+		if (
+			callbackCycles === cyclesBefore &&
+			returnCycles === returnCyclesBefore &&
+			rev === scopeRevision(parentScope)
+		) {
+			if (seen === undefined) visitedCallbacks.set(node, (seen = new Set()));
+			seen.add(key);
 		}
 	}
 
@@ -1738,24 +1812,44 @@ export function analyzeStrongMode(ast, source, filename, options = {}) {
 		) {
 			return null;
 		}
+		const rev = scopeRevision(value.scope);
+		const cacheKey = `${objectId(value.scope)}:${rev}:${argsCacheKey(node, args)}`;
+		let perNodeCache = returnedCallableCache.get(node);
+		if (perNodeCache !== undefined && perNodeCache.has(cacheKey)) {
+			return perNodeCache.get(cacheKey);
+		}
+		const cyclesBefore = returnCycles;
 		activeReturnCallbacks.add(node);
 		try {
 			// Each call owns its parameter environment. Caching by function AST
-			// would conflate make(setState) with make(noop).
+			// alone would conflate make(setState) with make(noop); key on the
+			// closure scope, its revision, and normalized abstract argument values.
 			const scope = createFunctionScope(node, value.scope, args);
-			if (node.body?.type !== 'BlockStatement') return returnedExpression(node.body, scope);
-			const result = factoryReturns(node.body.body, scope);
-			if (result === null) return null;
-			const truthiness = result.value | (result.fallsThrough ? UNDEFINED_VALUE : 0);
-			const primitive = result.fallsThrough
-				? mergePrimitive(result.primitive, undefined)
-				: result.primitive;
-			return {
-				callback: callableChoice(result.callbacks, truthiness, result.complete),
-				value: truthiness,
-				primitive: primitive === NO_RETURN_VALUE ? UNKNOWN_PRIMITIVE : primitive,
-				complete: result.complete,
-			};
+			let computed;
+			if (node.body?.type !== 'BlockStatement') {
+				computed = returnedExpression(node.body, scope);
+			} else {
+				const result = factoryReturns(node.body.body, scope);
+				if (result === null) {
+					computed = null;
+				} else {
+					const truthiness = result.value | (result.fallsThrough ? UNDEFINED_VALUE : 0);
+					const primitive = result.fallsThrough
+						? mergePrimitive(result.primitive, undefined)
+						: result.primitive;
+					computed = {
+						callback: callableChoice(result.callbacks, truthiness, result.complete),
+						value: truthiness,
+						primitive: primitive === NO_RETURN_VALUE ? UNKNOWN_PRIMITIVE : primitive,
+						complete: result.complete,
+					};
+				}
+			}
+			if (returnCycles === cyclesBefore && rev === scopeRevision(value.scope)) {
+				if (perNodeCache === undefined) returnedCallableCache.set(node, (perNodeCache = new Map()));
+				perNodeCache.set(cacheKey, computed);
+			}
+			return computed;
 		} finally {
 			activeReturnCallbacks.delete(node);
 		}

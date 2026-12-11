@@ -7,7 +7,8 @@
  * the client hook/dependency pass with its final runtime imports already routed
  * to the selected renderer module.
  */
-import { builders as b, clone_ast_node, parseModule } from '@tsrx/core';
+import { builders as b, clone_ast_node } from '@tsrx/core';
+import { parseModule } from '#octane/compiler-parser';
 import { normalizeUniversalRuntime } from './universal-runtime.js';
 
 // Keep this catalogue in the compiler, never in generated application code. It

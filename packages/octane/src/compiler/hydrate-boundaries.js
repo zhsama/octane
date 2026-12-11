@@ -7,7 +7,8 @@
  * module cache is required. This is important for Rspack, whose loader is
  * intentionally instantiated afresh for every resource query.
  */
-import { builders as b, parseModule } from '@tsrx/core';
+import { builders as b } from '@tsrx/core';
+import { parseModule } from '#octane/compiler-parser';
 
 export const HYDRATE_QUERY_PARAM = 'octane-hydrate';
 
