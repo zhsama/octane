@@ -34,6 +34,40 @@ function expectOnlyRenderScheduling(source: string, filename: string) {
 	expect(new Set(codes)).toEqual(new Set([RENDER_SIDE_EFFECT]));
 }
 
+describe('Strong mode shared render helpers', () => {
+	it('distinguishes callback arguments across shared call paths', () => {
+		const app = (callback: string) => `"use strong";
+import { useState } from 'octane';
+function noop() {}
+function write(fn, n) { fn(n); }
+function twice(fn, n) { write(fn, n); write(fn, n + 1); }
+export function App(props) @{
+  const [n, setN] = useState(1);
+  twice(noop, props.value);
+  twice(${callback}, props.value);
+  <div>{n as string}</div>
+}`;
+		expect(() => compile(app('noop'), '/src/Noop.tsrx')).not.toThrow();
+		expect(() => compile(app('setN'), '/src/Update.tsrx')).toThrow(RENDER_STATE_UPDATE);
+	});
+
+	it('tracks distinct return values when the same helper guards a render update', () => {
+		const source = `"use strong";
+import { useState } from 'octane';
+function enabled(value) { return value; }
+export function App() @{
+  const [n, setN] = useState(1);
+  if (enabled(false)) setN(2);
+  if (enabled(true)) setN(3);
+  <div>{n as string}</div>
+}`;
+		expect(() => compile(source, '/src/Guard.tsrx')).toThrow(RENDER_STATE_UPDATE);
+		expect(() =>
+			compile(source.replace('enabled(true)', 'enabled(false)'), '/src/Guard.tsrx'),
+		).not.toThrow();
+	});
+});
+
 describe('Strong mode immutable render inputs', () => {
 	const component = (
 		setup: string,

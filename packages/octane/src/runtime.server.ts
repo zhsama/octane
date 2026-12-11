@@ -608,8 +608,7 @@ interface InjectedStyle {
 	nonce?: string;
 }
 interface StyleCollector extends Map<string, InjectedStyle> {
-	/** Pristine replay copy for the current contents, released by the next write. */
-	replay: Map<string, InjectedStyle> | null;
+	replay: Array<{ key: string; previous: InjectedStyle | undefined }> | null;
 }
 function newStyleCollector(): StyleCollector {
 	const collector = new Map<string, InjectedStyle>() as StyleCollector;
@@ -648,15 +647,14 @@ let PERMANENT_STATIC_HYDRATE_DEPTH = 0;
 // per-pass local capture keeps accumulating via `HEAD.html +=` even though
 // strings are immutable). Folded into the result `html` by `spliceHead` (into
 // a document or leading fragment `<head>`, else prepended).
-interface HeadReplayCollections {
-	hints: Set<string>;
-	sheets: HeadBuffer['sheets'];
-	hintHtml: HeadBuffer['hintHtml'];
-	preloadXfer: HeadBuffer['preloadXfer'];
-}
+type HeadChange =
+	| { kind: 'add'; key: string; value: string | null }
+	| { kind: 'sheet'; key: string; value: { precedence: string; html: string } }
+	| { kind: 'transfer'; key: string; value: Record<string, unknown> }
+	| { kind: 'initialize'; key: string; value: null };
+
 interface HeadBuffer {
-	/** Pristine collection copies shared until the next resource write. */
-	replay: HeadReplayCollections | null;
+	replay: HeadChange[] | null;
 	html: string;
 	/**
 	 * Priority hoistables, folded ahead of everything else (React Fizz parity:
@@ -4903,55 +4901,66 @@ function stateHook<S, A>(
 // iterates or re-copies them, and null remains the distinct "source absent"
 // state (absent skips the restore; empty still clears what a discarded pass
 // added). The list is frozen so an accidental write fails loudly instead of
-// leaking state into an unrelated snapshot; nothing mutates the maps or sets.
+// leaking state into an unrelated snapshot; nothing mutates the shared map.
 // Bundlers cannot prove `Object.freeze` pure, so the annotation lets a server
 // bundle without replay snapshots drop the list.
 const EMPTY_SNAPSHOT_MAP: Map<never, never> = new Map<never, never>();
-const EMPTY_SNAPSHOT_SET: Set<never> = new Set<never>();
 const EMPTY_SNAPSHOT_LIST = /* @__PURE__ */ Object.freeze([]) as never[];
 
 function snapshotMap<K, V>(map: Map<K, V> | null | undefined): Map<K, V> | null {
 	return map == null ? null : map.size === 0 ? EMPTY_SNAPSHOT_MAP : new Map(map);
 }
-function snapshotSet<T>(set: Set<T> | null | undefined): Set<T> | null {
-	return set == null ? null : set.size === 0 ? EMPTY_SNAPSHOT_SET : new Set(set);
-}
 function snapshotList<T>(list: readonly T[] | null | undefined): T[] {
 	return list == null || list.length === 0 ? EMPTY_SNAPSHOT_LIST : list.slice();
 }
-// A populated collector often stays unchanged across hundreds of components.
-// Its pristine replay copy is shared until a write invalidates it; snapshots
-// already held by ancestor components keep the old copy for repeated rewinds.
-// These caches belong to pass-local collectors, so nested renders and completed
-// requests cannot share resources or retain each other's snapshots. Empty
-// collectors still use the shared empties without allocating a memo record.
-function snapshotStyles(css: StyleCollector | null): Map<string, InjectedStyle> | null {
-	if (css === null || css.size === 0) return snapshotMap(css);
-	return (css.replay ??= snapshotMap(css)!);
+// A component checkpoints the two pass-local logs by length. Copying a growing
+// resource collection at every component would be quadratic for distinct sheets.
+function rewindStyles(css: StyleCollector | null, checkpoint: number): void {
+	if (css === null || css.replay === null) return;
+	while (css.replay.length > checkpoint) {
+		const { key, previous } = css.replay.pop()!;
+		if (previous === undefined) css.delete(key);
+		else css.set(key, previous);
+	}
 }
-const EMPTY_HEAD_REPLAY: HeadReplayCollections = {
-	hints: EMPTY_SNAPSHOT_SET,
-	sheets: null,
-	hintHtml: null,
-	preloadXfer: null,
-};
-function snapshotHeadCollections(head: HeadBuffer | null): HeadReplayCollections | null {
-	if (head === null) return null;
-	if (head.replay !== null) return head.replay;
-	if (
-		head.hints.size === 0 &&
-		head.sheets === null &&
-		head.hintHtml === null &&
-		head.preloadXfer === null
-	)
-		return EMPTY_HEAD_REPLAY;
-	return (head.replay = {
-		hints: snapshotSet(head.hints)!,
-		sheets: snapshotMap(head.sheets),
-		hintHtml: snapshotMap(head.hintHtml),
-		preloadXfer: snapshotMap(head.preloadXfer),
-	});
+
+function applyHeadChange(head: HeadBuffer, change: HeadChange): void {
+	const { kind, key, value } = change;
+	switch (kind) {
+		case 'add':
+			head.hints.add(key);
+			if (value !== null) (head.hintHtml ??= new Map()).set(key, value);
+			break;
+		case 'sheet':
+			(head.sheets ??= new Map()).set(key, value);
+			break;
+		case 'transfer':
+			(head.preloadXfer ??= new Map()).set(key, value);
+			break;
+		case 'initialize':
+			head.preloadXfer?.delete(key);
+			head.hintHtml?.delete('preload:' + key);
+			head.hints.delete('preload:' + key);
+			break;
+	}
 }
+
+function recordHeadChange(head: HeadBuffer, change: HeadChange): void {
+	(head.replay ??= []).push(change);
+	applyHeadChange(head, change);
+}
+
+function rewindHead(head: HeadBuffer, checkpoint: number): void {
+	const changes = head.replay;
+	if (changes === null || changes.length === checkpoint) return;
+	// Preinit removes an earlier preload. Re-inserting it during undo would
+	// change hint order. Replay the accepted prefix only on a discarded pass.
+	changes.length = checkpoint;
+	head.hints.clear();
+	head.sheets = head.hintHtml = head.preloadXfer = null;
+	for (const change of changes) applyHeadChange(head, change);
+}
+
 function snapshotVtStack(): Array<{ candidate: VtSsrCandidate; consumed: boolean }> {
 	return VT_SSR_STACK.length === 0
 		? EMPTY_SNAPSHOT_LIST
@@ -4974,7 +4983,6 @@ function restoreScopedCounts(snapshot: ScopedCounts | null): ScopedCounts | null
 function captureComponentReplayState(scope: SSRScope, frame: Frame | null) {
 	const css = CSS;
 	const head = HEAD;
-	const headCollections = snapshotHeadCollections(head);
 	const serial = SERIAL;
 	const susp = SUSPENDED;
 	const jobs = DEFERRED;
@@ -4987,15 +4995,12 @@ function captureComponentReplayState(scope: SSRScope, frame: Frame | null) {
 		nativeMixed: NATIVE_SERVER_READS?.mixed ?? false,
 		nativeFailures: NATIVE_SERVER_FAILURES,
 		css,
-		cssEntries: snapshotStyles(css),
+		styleCheckpoint: css?.replay?.length ?? 0,
 		head,
 		headLength: head !== null ? head.html.length : 0,
 		headCharsetLength: head !== null ? head.charset.length : 0,
 		headViewportLength: head !== null ? head.viewport.length : 0,
-		headHints: headCollections?.hints ?? null,
-		headSheets: headCollections?.sheets ?? null,
-		headHintHtml: headCollections?.hintHtml ?? null,
-		headXfer: headCollections?.preloadXfer ?? null,
+		headCheckpoint: head?.replay?.length ?? 0,
 		serial,
 		serialLength: serial !== null ? serial.length : 0,
 		susp,
@@ -5035,38 +5040,12 @@ function rewindComponentReplayState(
 	);
 	NATIVE_SERVER_FAILURES = snapshot.nativeFailures;
 	ASYNC_SCOPE = snapshot.asyncScope;
-	if (snapshot.css !== null && snapshot.cssEntries !== null) {
-		snapshot.css.replay = null;
-		snapshot.css.clear();
-		for (const [hash, sheet] of snapshot.cssEntries) snapshot.css.set(hash, sheet);
-	}
-	if (snapshot.head !== null && snapshot.headHints !== null) {
-		snapshot.head.replay = null;
+	rewindStyles(snapshot.css, snapshot.styleCheckpoint);
+	if (snapshot.head !== null) {
+		rewindHead(snapshot.head, snapshot.headCheckpoint);
 		snapshot.head.html = snapshot.head.html.slice(0, snapshot.headLength);
 		snapshot.head.charset = snapshot.head.charset.slice(0, snapshot.headCharsetLength);
 		snapshot.head.viewport = snapshot.head.viewport.slice(0, snapshot.headViewportLength);
-		snapshot.head.hints.clear();
-		for (const key of snapshot.headHints) snapshot.head.hints.add(key);
-		if (snapshot.headSheets === null) snapshot.head.sheets = null;
-		else {
-			// Restore INTO a live map (the snapshot map itself stays pristine so a
-			// second rewind from the same snapshot restores identically).
-			const sheets = (snapshot.head.sheets ??= new Map());
-			sheets.clear();
-			for (const [href, entry] of snapshot.headSheets) sheets.set(href, entry);
-		}
-		if (snapshot.headHintHtml === null) snapshot.head.hintHtml = null;
-		else {
-			const hintHtml = (snapshot.head.hintHtml ??= new Map());
-			hintHtml.clear();
-			for (const [k, v] of snapshot.headHintHtml) hintHtml.set(k, v);
-		}
-		if (snapshot.headXfer === null) snapshot.head.preloadXfer = null;
-		else {
-			const xfer = (snapshot.head.preloadXfer ??= new Map());
-			xfer.clear();
-			for (const [k, v] of snapshot.headXfer) xfer.set(k, v);
-		}
 	}
 	if (snapshot.serial !== null) snapshot.serial.length = snapshot.serialLength;
 	if (snapshot.susp !== null) snapshot.susp.length = snapshot.suspLength;
@@ -8497,7 +8476,7 @@ function authorChildrenSignalOwner(
 export function injectStyle(id: string, css: string, nonce?: string): void {
 	if (CSS !== null) {
 		const previous = CSS.get(id);
-		// Repeated component/theme styles leave the replay generation unchanged.
+		// Repeated component/theme styles need no additional undo record.
 		// Changed CSS or nonce still replaces the sheet without moving its order.
 		if (previous !== undefined && previous.css === css && previous.nonce === nonce) return;
 		if (previous === undefined) {
@@ -8513,7 +8492,7 @@ export function injectStyle(id: string, css: string, nonce?: string): void {
 				}
 			}
 		}
-		CSS.replay = null;
+		(CSS.replay ??= []).push({ key: id, previous });
 		CSS.set(id, nonce === undefined ? { css } : { css, nonce });
 	}
 }
@@ -9466,7 +9445,7 @@ function runFullFramedPass(
 			try {
 				restoreAmbient(saved);
 			} finally {
-				// Cleanup callbacks may render too; release memo copies only after
+				// Cleanup callbacks may render too; release resource logs only after
 				// they finish. Hosted results and streams can retain cssEntries.
 				cssMap.replay = null;
 				headBuf.replay = null;
@@ -11147,16 +11126,12 @@ export function ssrTry(
 			const deferredStart = DEFERRED?.length ?? 0;
 			const serialStart = SERIAL?.length ?? 0;
 			const css = CSS;
-			const cssSnapshot = snapshotStyles(css);
+			const styleCheckpoint = css?.replay?.length ?? 0;
 			const head = HEAD;
-			const headCollections = snapshotHeadCollections(head);
+			const headCheckpoint = head?.replay?.length ?? 0;
 			const headHtml = head?.html;
 			const headCharset = head?.charset;
 			const headViewport = head?.viewport;
-			const headHints = headCollections?.hints ?? null;
-			const headSheets = headCollections?.sheets ?? null;
-			const headHintHtml = headCollections?.hintHtml ?? null;
-			const headXfer = headCollections?.preloadXfer ?? null;
 			const vtTrySeq = VT_SSR_TRY_SEQ;
 			const vtHasCandidates = VT_SSR_HAS_CANDIDATES;
 			const vtStack = snapshotVtStack();
@@ -11175,36 +11150,12 @@ export function ssrTry(
 				if (SUSPENDED !== null) SUSPENDED.length = suspendedStart;
 				if (DEFERRED !== null) DEFERRED.length = deferredStart;
 				rewindSerial(serialStart);
-				if (css !== null && cssSnapshot !== null) {
-					css.replay = null;
-					css.clear();
-					for (const [hash, sheet] of cssSnapshot) css.set(hash, sheet);
-				}
-				if (head !== null && headHints !== null) {
-					head.replay = null;
+				rewindStyles(css, styleCheckpoint);
+				if (head !== null) {
+					rewindHead(head, headCheckpoint);
 					head.html = headHtml!;
 					head.charset = headCharset!;
 					head.viewport = headViewport!;
-					head.hints.clear();
-					for (const hint of headHints) head.hints.add(hint);
-					if (headSheets === null) head.sheets = null;
-					else {
-						const sheets = (head.sheets ??= new Map());
-						sheets.clear();
-						for (const [href, entry] of headSheets) sheets.set(href, entry);
-					}
-					if (headHintHtml === null) head.hintHtml = null;
-					else {
-						const hintHtml = (head.hintHtml ??= new Map());
-						hintHtml.clear();
-						for (const [k, v] of headHintHtml) hintHtml.set(k, v);
-					}
-					if (headXfer === null) head.preloadXfer = null;
-					else {
-						const xfer = (head.preloadXfer ??= new Map());
-						xfer.clear();
-						for (const [k, v] of headXfer) xfer.set(k, v);
-					}
 				}
 				VT_SSR_TRY_SEQ = vtTrySeq;
 				VT_SSR_HAS_CANDIDATES = vtHasCandidates;
@@ -13498,9 +13449,7 @@ export function renderToReadableStream(
 function emitHeadHint(key: string, html: string): void {
 	if (HEAD === null) return;
 	if (HEAD.hints.has(key)) return;
-	HEAD.replay = null;
-	HEAD.hints.add(key);
-	(HEAD.hintHtml ??= new Map()).set(key, html);
+	recordHeadChange(HEAD, { kind: 'add', key, value: html });
 }
 
 /** The option keys React recognizes on resource hints; everything else drops. */
@@ -13598,8 +13547,7 @@ export function preload(href: string, options: { as: string } & Record<string, u
 				if (v != null) (subset ??= {})[k] = v;
 			}
 			if (subset !== null) {
-				HEAD.replay = null;
-				(HEAD.preloadXfer ??= new Map()).set(as + ':' + value, subset);
+				recordHeadChange(HEAD, { kind: 'transfer', key: as + ':' + value, value: subset });
 			}
 		}
 	}
@@ -13642,18 +13590,11 @@ export function preinit(href: string, options: { as: string } & Record<string, u
 	if (as !== 'style' && as !== 'script') return;
 	let seeded: Record<string, unknown> | null = null;
 	if (HEAD !== null) {
-		// Preinit may remove an existing hint/transfer even when the resource
-		// itself was already emitted, so invalidate before those deletions.
-		HEAD.replay = null;
-		const xfer = HEAD.preloadXfer?.get(as + ':' + value);
-		if (xfer !== undefined) {
-			seeded = xfer;
-			HEAD.preloadXfer!.delete(as + ':' + value);
+		const key = as + ':' + value;
+		seeded = HEAD.preloadXfer?.get(key) ?? null;
+		if (seeded !== null || HEAD.hints.has('preload:' + key)) {
+			recordHeadChange(HEAD, { kind: 'initialize', key, value: null });
 		}
-		// Coalesce the now-redundant preload out of the fold (React folds
-		// preload → initialized resource on the server).
-		HEAD.hintHtml?.delete('preload:' + as + ':' + value);
-		HEAD.hints.delete('preload:' + as + ':' + value);
 	}
 	if (as === 'style') {
 		ssrStylesheetResource({
@@ -13770,8 +13711,7 @@ export function ssrStylesheetResource(
 	if (typeof href !== 'string' || href === '') return '';
 	const key = 'sheet:' + href;
 	if (HEAD.hints.has(key)) return '';
-	HEAD.replay = null;
-	HEAD.hints.add(key);
+	recordHeadChange(HEAD, { kind: 'add', key, value: null });
 	const precedence = attrs['precedence'] == null ? '' : String(attrs['precedence']);
 	const tag =
 		'<link rel="stylesheet" href="' +
@@ -13781,11 +13721,7 @@ export function ssrStylesheetResource(
 		'"' +
 		resourceAttrs(attrs, 'link') +
 		'>';
-	// Attribute coercion may render a child and capture another checkpoint.
-	// Invalidate again at the final write after all caller-controlled reads.
-	HEAD.replay = null;
-	const sheets = (HEAD.sheets ??= new Map());
-	sheets.set(href, { precedence, html: tag });
+	recordHeadChange(HEAD, { kind: 'sheet', key: href, value: { precedence, html: tag } });
 	return '';
 }
 
@@ -13832,10 +13768,9 @@ export function ssrStyleResource(
 					'Inline styles cannot consume a stylesheet preload; remove the preload or use a stylesheet link.',
 			);
 		}
-		HEAD.hints.add('dev-inline-style:' + href);
+		recordHeadChange(HEAD, { kind: 'add', key: 'dev-inline-style:' + href, value: null });
 	}
-	HEAD.replay = null;
-	HEAD.hints.add(key);
+	recordHeadChange(HEAD, { kind: 'add', key, value: null });
 	const precedence = attrs['precedence'] == null ? '' : String(attrs['precedence']);
 	const tag =
 		'<style data-precedence="' +
@@ -13847,11 +13782,7 @@ export function ssrStyleResource(
 		'>' +
 		css +
 		'</style>';
-	// Attribute coercion may render a child and capture another checkpoint.
-	// Invalidate again at the final write after all caller-controlled reads.
-	HEAD.replay = null;
-	const sheets = (HEAD.sheets ??= new Map());
-	sheets.set(href, { precedence, html: tag });
+	recordHeadChange(HEAD, { kind: 'sheet', key: href, value: { precedence, html: tag } });
 	return '';
 }
 
@@ -13863,8 +13794,7 @@ export function ssrScriptResource(attrs: Record<string, unknown> | null): string
 	const key = 'script:' + src;
 	// One executable per src per pass, across the classic and module forms.
 	if (HEAD.hints.has(key) || HEAD.hints.has('module:' + src)) return '';
-	HEAD.replay = null;
-	HEAD.hints.add(key);
+	recordHeadChange(HEAD, { kind: 'add', key, value: null });
 	HEAD.html +=
 		'<script src="' +
 		escapeAttr(sanitizeURL(src)) +

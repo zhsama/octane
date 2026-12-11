@@ -5,6 +5,27 @@ import { act, flushEffects, mount } from './_helpers';
 import { loadCompiledFixtureSource, loadPlainHookFixtureSource } from './_server-fixture';
 
 describe('memo hooks in plain modules', () => {
+	it('keeps authored names visible when many memo sites need temporaries', () => {
+		const { App } = loadPlainHookFixtureSource(
+			`
+			import { createElement, useMemo } from 'octane';
+			const __hks$2 = 10;
+			export function App({ value }) {
+				const first = useMemo(() => value + __hks$2, [value]);
+				const second = useMemo(() => first + __hks$2, [first]);
+				const third = useMemo(() => second + __hks$2, [second]);
+				return createElement('output', null, String(third));
+			}
+			`,
+			{ id: 'memo-shadow.ts', inlineHookMemo: true },
+		);
+		const root = mount(App, { value: 1 });
+		expect(root.find('output').textContent).toBe('31');
+		root.update(App, { value: 2 });
+		expect(root.find('output').textContent).toBe('32');
+		root.unmount();
+	});
+
 	for (const inlineHookMemo of [false, true]) {
 		const load = (source: string, manualSlots = false) =>
 			loadPlainHookFixtureSource(source, {

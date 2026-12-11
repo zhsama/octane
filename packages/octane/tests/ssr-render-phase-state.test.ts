@@ -459,6 +459,35 @@ describe('SSR render-phase state updates — rewind bookkeeping', () => {
 		for (let i = 0; i < 3; i++) expect(html).toContain(`j${i}=J${i}`);
 	});
 
+	it('restores a coalesced preload in its original position before the next retry', () => {
+		const { Page } = loadCompiledFixtureSource(
+			`
+			import { useState, preload, preinit } from 'octane';
+			function Retry(p) @{
+				const [phase, setPhase] = useState(p.initial);
+				if (phase < 2) {
+					preinit('/early.css', { as: 'style', precedence: 'discarded' });
+					preload('/discarded.png', { as: 'image' });
+					setPhase(phase + 1);
+				}
+				preload('/final.png', { as: 'image' });
+				<span>{phase as string}</span>
+			}
+			export function Page(p) @{
+				preload('/early.css', { as: 'style' });
+				preload('/keep.png', { as: 'image' });
+				<Retry initial={p.initial} />
+			}
+			`,
+			{ id: 'preload-retry.tsrx', mode: 'server' },
+		);
+		const render = (initial: number) =>
+			RT.renderToString(Page, { initial }, { headChannel: 'separate' });
+		const result = render(0);
+		expect(result).toEqual(render(2));
+		expect(result.head).toMatch(/early\.css.*keep\.png.*final\.png/);
+	});
+
 	it('preserves earlier CSS, resource order and preload options across repeated retries and nested renders', () => {
 		const nestedResults: RT.RenderResult[] = [];
 		const nested = () => nestedResults.push(RT.renderToString(mod.NestedResources));

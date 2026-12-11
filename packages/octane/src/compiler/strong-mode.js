@@ -4136,9 +4136,75 @@ export function analyzeStrongMode(ast, source, filename, options = {}) {
 		);
 	}
 
+	// A render helper can be reached through many paths in the same call graph.
+	// Keep only the last equivalent activation. Captured locals, effect flow and
+	// stateful return shapes depend on the caller and must still be visited.
+	const checkedHelpers = new WeakMap();
+	const helperResults = new WeakMap();
+	let helperInvalidations = 0;
+
+	function stableHelperArgument(value) {
+		return (
+			value === OTHER_BINDING ||
+			value === HELPER_PROP_BINDING ||
+			value?.kind === 'constant' ||
+			(value?.kind === 'callback' && value.scope === moduleScope && !value.owners)
+		);
+	}
+
+	function sameHelperInputs(previous, args) {
+		return (
+			previous !== undefined &&
+			previous.revision === moduleScope.bindings.revision &&
+			previous.args.length === args.length &&
+			args.every((arg, index) => {
+				const before = previous.args[index];
+				return (
+					arg === before ||
+					(arg?.kind === 'constant' &&
+						before?.kind === 'constant' &&
+						arg.value === before.value &&
+						Object.is(arg.primitive, before.primitive))
+				);
+			})
+		);
+	}
+
 	function visitCallback(node, parentScope, phase, args = null) {
 		// Calling a generator creates an iterator; its body has not run yet.
-		if (node.generator === true || activeCallbacks.has(node)) return;
+		if (node.generator === true) return;
+		if (activeCallbacks.has(node)) {
+			helperInvalidations++;
+			return;
+		}
+		// A nested hook or a closure can contribute caller-specific state even
+		// when an enclosing helper does not return the state itself.
+		if (parentScope !== moduleScope || renderRoots.has(node)) helperInvalidations++;
+		const reusable =
+			phase === 'render' &&
+			parentScope === moduleScope &&
+			args !== null &&
+			currentEffect === null &&
+			currentRetainedRowScope === null &&
+			!insideDerivedCallback &&
+			!insidePureCallback &&
+			!freshFunctions.has(node) &&
+			!renderRoots.has(node) &&
+			!node.async &&
+			returnCollector?.fn === node &&
+			args.every(stableHelperArgument);
+		const revision = moduleScope.bindings.revision;
+		const start = helperInvalidations + returnCycles;
+		if (reusable) {
+			const previous = checkedHelpers.get(node);
+			if (
+				sameHelperInputs(previous, args) &&
+				previous.owner === renderOwner &&
+				previous.checkCalls === currentFunctionChecksImpureCalls &&
+				previous.checkReads === currentFunctionChecksRenderReads
+			)
+				return;
+		}
 		const enclosingDeferredLocalCallback = currentDeferredLocalCallback;
 		currentDeferredLocalCallback =
 			phase === 'event' && syncInlineCallbacks.has(node) ? enclosingDeferredLocalCallback : null;
@@ -4148,6 +4214,20 @@ export function analyzeStrongMode(ast, source, filename, options = {}) {
 		} finally {
 			activeCallbacks.delete(node);
 			currentDeferredLocalCallback = enclosingDeferredLocalCallback;
+		}
+		if (
+			reusable &&
+			start === helperInvalidations + returnCycles &&
+			revision === moduleScope.bindings.revision &&
+			returnCollector.shapes.every((shape) => shape === null)
+		) {
+			checkedHelpers.set(node, {
+				revision,
+				args,
+				owner: renderOwner,
+				checkCalls: currentFunctionChecksImpureCalls,
+				checkReads: currentFunctionChecksRenderReads,
+			});
 		}
 	}
 
@@ -4330,7 +4410,10 @@ export function analyzeStrongMode(ast, source, filename, options = {}) {
 			}
 			if (binding?.kind === 'callback-choice') return binding.value;
 			if (binding?.kind === 'comparator-options') {
-				if (activeCallbacks.has(binding.node)) return UNKNOWN_VALUE;
+				if (activeCallbacks.has(binding.node)) {
+					helperInvalidations++;
+					return UNKNOWN_VALUE;
+				}
 				activeCallbacks.add(binding.node);
 				try {
 					return staticExpressionValue(binding.node, binding.scope);
@@ -4729,27 +4812,48 @@ export function analyzeStrongMode(ast, source, filename, options = {}) {
 		) {
 			return null;
 		}
+		const reusable =
+			value.scope === moduleScope && args !== null && args.every(stableHelperArgument);
+		if (reusable) {
+			const previous = helperResults.get(node);
+			if (sameHelperInputs(previous, args)) return previous.result;
+		}
+		const revision = moduleScope.bindings.revision;
+		const cycles = returnCycles;
 		activeReturnCallbacks.add(node);
 		try {
-			// Each call owns its parameter environment. Caching by function AST
-			// would conflate make(setState) with make(noop).
-			const scope = createFunctionScope(node, value.scope, args);
-			if (node.body?.type !== 'BlockStatement') return returnedExpression(node.body, scope);
-			const result = factoryReturns(node.body.body, scope);
-			if (result === null) return null;
-			const truthiness = result.value | (result.fallsThrough ? UNDEFINED_VALUE : 0);
-			const primitive = result.fallsThrough
-				? mergePrimitive(result.primitive, undefined)
-				: result.primitive;
-			return {
-				callback: callableChoice(result.callbacks, truthiness, result.complete),
-				value: truthiness,
-				primitive: primitive === NO_RETURN_VALUE ? UNKNOWN_PRIMITIVE : primitive,
-				complete: result.complete,
-			};
+			const result = resolveHelperResult(node, value.scope, args);
+			// A returned closure owns its parameter environment. Only share facts
+			// that cannot carry this invocation's scope into another call.
+			if (
+				reusable &&
+				result?.callback == null &&
+				cycles === returnCycles &&
+				revision === moduleScope.bindings.revision
+			) {
+				helperResults.set(node, { revision, args, result });
+			}
+			return result;
 		} finally {
 			activeReturnCallbacks.delete(node);
 		}
+	}
+
+	function resolveHelperResult(node, parentScope, args) {
+		const scope = createFunctionScope(node, parentScope, args);
+		if (node.body?.type !== 'BlockStatement') return returnedExpression(node.body, scope);
+		const result = factoryReturns(node.body.body, scope);
+		if (result === null) return null;
+		const truthiness = result.value | (result.fallsThrough ? UNDEFINED_VALUE : 0);
+		const primitive = result.fallsThrough
+			? mergePrimitive(result.primitive, undefined)
+			: result.primitive;
+		return {
+			callback: callableChoice(result.callbacks, truthiness, result.complete),
+			value: truthiness,
+			primitive: primitive === NO_RETURN_VALUE ? UNKNOWN_PRIMITIVE : primitive,
+			complete: result.complete,
+		};
 	}
 
 	function factoryReturns(statements, scope) {
@@ -6177,6 +6281,7 @@ export function analyzeStrongMode(ast, source, filename, options = {}) {
 			}
 			case 'CallExpression': {
 				const hook = importedHook(node.callee, scope);
+				if (hook !== null) helperInvalidations++;
 				const callee = unwrap(node.callee);
 				const derivedFactory = hook === null && importedSignalFactory(callee, scope) === 'derived$';
 				const derivedCallback = derivedFactory ? argumentAt(node.arguments, 0) : null;
