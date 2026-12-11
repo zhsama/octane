@@ -1,5 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { drainPassiveEffects, flushSync } from '../src/index.js';
+import {
+	createElement,
+	drainPassiveEffects,
+	ErrorBoundary,
+	flushSync,
+	useEffect,
+	useLayoutEffect,
+} from '../src/index.js';
 import { mount, nextPaint, type MountResult } from './_helpers';
 import {
 	PhaseOrder,
@@ -210,5 +217,133 @@ describe('effect timing', () => {
 		expect(log).toEqual([]);
 		await nextPaint();
 		expect(log).toEqual(['A:cleanup', 'B:cleanup', 'C:cleanup']);
+	});
+
+	it('commits refs, layout effects, and passive effects in post-order across branching subtrees and skips mid-drain unmounted siblings', async () => {
+		const refOrder: string[] = [];
+		const layoutOrder: string[] = [];
+		const passiveOrder: string[] = [];
+		const SLOT_L = Symbol('po.layout');
+		const SLOT_P = Symbol('po.passive');
+
+		function NodeComp(props: { id: string; children?: any; onRef?: () => void }) {
+			useLayoutEffect(
+				() => {
+					layoutOrder.push(props.id);
+				},
+				[],
+				SLOT_L,
+			);
+			useEffect(
+				() => {
+					passiveOrder.push(props.id);
+				},
+				[],
+				SLOT_P,
+			);
+			return createElement(
+				'div',
+				{
+					ref: (el: Element | null) => {
+						if (el !== null) {
+							refOrder.push(props.id);
+							props.onRef?.();
+						}
+					},
+				},
+				props.children,
+			);
+		}
+
+		// Tree: root -> [left (shallow), right -> [rightChild -> [rightGrandchild]]]
+		// Post-order must fire left BEFORE rightGrandchild -> rightChild -> right -> root
+		// (verifying shallow earlier sibling precedes deeper later sibling).
+		function BranchTree() {
+			return createElement(NodeComp, {
+				id: 'root',
+				children: [
+					createElement(NodeComp, { key: 'l', id: 'left' }),
+					createElement(NodeComp, {
+						key: 'r',
+						id: 'right',
+						children: createElement(NodeComp, {
+							id: 'rightChild',
+							children: createElement(NodeComp, { id: 'rightGrandchild' }),
+						}),
+					}),
+				],
+			});
+		}
+
+		const r = mount(BranchTree as any);
+		await nextPaint();
+		const expected = ['left', 'rightGrandchild', 'rightChild', 'right', 'root'];
+		expect(refOrder).toEqual(expected);
+		expect(layoutOrder).toEqual(expected);
+		expect(passiveOrder).toEqual(expected);
+		r.unmount();
+
+		// A ref callback that throws inside an ErrorBoundary synchronously unmounts
+		// the boundary body mid-drain. Even after an earlier sibling warmed the
+		// alive-ancestor cache, later siblings and ancestors inside the disposed
+		// boundary must be skipped while siblings outside the boundary still attach.
+		const mountedRefs: string[] = [];
+		const onPreRef = (el: Element | null) => {
+			if (el !== null) mountedRefs.push('pre');
+		};
+		const onThrowRef = (el: Element | null) => {
+			if (el !== null) {
+				mountedRefs.push('throw');
+				throw new Error('ref-boom');
+			}
+		};
+		const onSkippedRef = (el: Element | null) => {
+			if (el !== null) mountedRefs.push('skipped');
+		};
+		const onBoundaryWrapperRef = (el: Element | null) => {
+			if (el !== null) mountedRefs.push('wrapper');
+		};
+		const onCousinRef = (el: Element | null) => {
+			if (el !== null) mountedRefs.push('cousin');
+		};
+		function PreSibling() {
+			return createElement('span', { ref: onPreRef });
+		}
+		function ThrowingSibling() {
+			return createElement('span', { ref: onThrowRef });
+		}
+		function SkippedSibling() {
+			return createElement('span', { ref: onSkippedRef });
+		}
+		function BoundaryBody() {
+			return createElement('div', {
+				ref: onBoundaryWrapperRef,
+				children: [
+					createElement(PreSibling, { key: 'pre' }),
+					createElement(ThrowingSibling, { key: 'throw' }),
+					createElement(SkippedSibling, { key: 'skipped' }),
+				],
+			});
+		}
+		function CousinOutside() {
+			return createElement('span', { ref: onCousinRef });
+		}
+		function SiblingDisposeTree() {
+			return createElement('div', {
+				children: [
+					createElement(ErrorBoundary, {
+						key: 'eb',
+						fallback: () => createElement('span', { id: 'caught', children: 'caught' }),
+						children: createElement(BoundaryBody, {}),
+					}),
+					createElement(CousinOutside, { key: 'cousin' }),
+				],
+			});
+		}
+		const r2 = mount(SiblingDisposeTree as any);
+		await nextPaint();
+		expect(mountedRefs).toEqual(['pre', 'throw', 'cousin']);
+		expect(r2.container.querySelector('#caught')?.textContent).toBe('caught');
+		r2.unmount();
 	});
 });

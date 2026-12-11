@@ -1754,7 +1754,7 @@ interface RootRenderTransaction {
 	retired: Set<Block> | null;
 	structures: Map<object, number> | null;
 	commit: Array<() => void> | null;
-	parked: ParkedItem[] | null;
+	parked: Map<Block, Node[]> | null;
 	aborted: boolean;
 	rootRequest: boolean;
 	hydrating?: boolean;
@@ -1767,7 +1767,7 @@ interface RootRenderFrame {
 	bags: Map<object, number> | null;
 	checkpoint: number;
 	depth: number;
-	parked: ParkedItem[] | null;
+	parked: Map<Block, Node[]> | null;
 	capture: OffscreenCapture | null;
 }
 
@@ -2121,7 +2121,9 @@ function commitRootRenders(): void {
 		const commits = transaction.commit;
 		if (commits !== null) for (const commit of commits) commit();
 		const parked = transaction.parked;
-		if (parked !== null) for (const item of parked) unmountParkedItem(item);
+		if (parked !== null) {
+			for (const [block, nodes] of parked) unmountParkedItem(block, nodes);
+		}
 		spliceOffscreenCapture(transaction.capture);
 		// Outgoing cleanup may have removed the state origin of a held root
 		// transition. Inspect its lifetime after those deletions have completed.
@@ -2290,11 +2292,7 @@ function journalControlledOption(option: HTMLOptionElement, withDefault: boolean
  * hold-only callers can park detached ranges, but both forms defer scope and
  * lifecycle teardown until success and return the original nodes on rollback.
  */
-interface ParkedItem {
-	block: Block;
-	nodes: Node[];
-}
-let PARKED_ITEMS: ParkedItem[] | null = null;
+let PARKED_ITEMS: Map<Block, Node[]> | null = null;
 
 /** Retain an outgoing row's nodes and scope until its render can commit. */
 function parkItemForHold(block: Block): void {
@@ -2317,7 +2315,7 @@ function parkItemForHold(block: Block): void {
 			}
 		}
 	}
-	(PARKED_ITEMS ??= []).push({ block, nodes });
+	(PARKED_ITEMS ??= new Map()).set(block, nodes);
 }
 
 /** True while a keyed removal must be undoable rather than final. */
@@ -2464,14 +2462,10 @@ function restoreForSlot(
 function takeParkedItem(block: Block): Node[] | null {
 	const parked = PARKED_ITEMS;
 	if (parked === null) return null;
-	for (let i = 0; i < parked.length; i++) {
-		if (parked[i].block === block) {
-			const nodes = parked[i].nodes;
-			parked.splice(i, 1);
-			return nodes;
-		}
-	}
-	return null;
+	const nodes = parked.get(block);
+	if (nodes === undefined) return null;
+	parked.delete(block);
+	return nodes;
 }
 
 /** The nodes a still-attached block currently owns, in order. */
@@ -2561,15 +2555,15 @@ function flushParkedItems(): void {
 	const parked = PARKED_ITEMS;
 	if (parked === null) return;
 	PARKED_ITEMS = null;
-	for (let i = 0; i < parked.length; i++) unmountParkedItem(parked[i]);
+	for (const [block, nodes] of parked) unmountParkedItem(block, nodes);
 }
 
 /** Committed deletion cleans up against connected DOM before removing its range. */
-function unmountParkedItem(item: ParkedItem): void {
+function unmountParkedItem(block: Block, nodes: Node[]): void {
 	try {
-		unmountBlock(item.block, false);
+		unmountBlock(block, false);
 	} finally {
-		for (const node of item.nodes) if (node.parentNode !== null) node.parentNode.removeChild(node);
+		for (const node of nodes) if (node.parentNode !== null) node.parentNode.removeChild(node);
 	}
 }
 
@@ -4241,7 +4235,10 @@ function vtFlush(work: () => void = flushWork): void {
 	// classes ALL resolve 'none' is left unnamed — the correct deactivation
 	// (a name in the old capture animates regardless).
 	const recs: VtRec[] = [];
+	const preClasses: string[] = [];
 	const visibleBefore = new Set<Block>();
+	// Read pass: collect visible boundaries and measure rects before writing any
+	// `view-transition-name` styles so we avoid N interleaved synchronous layouts.
 	for (const b of VT_REGISTRY) {
 		if (b.disposed) {
 			VT_REGISTRY.delete(b);
@@ -4256,10 +4253,14 @@ function vtFlush(work: () => void = flushWork): void {
 			const r = els[0].getBoundingClientRect();
 			rec.rect = { x: r.x, y: r.y, width: r.width, height: r.height };
 		}
+		recs.push(rec);
+		preClasses.push(vtPreClass(b.vt, types));
+	}
+	// Write pass: apply pre-drain names/classes in one batch after all rect reads.
+	for (let i = 0; i < recs.length; i++) {
 		// Kind is unknown pre-drain — apply the boundary's most specific declared
 		// intent (see vtPreClass); enter boundaries resolve exactly, post-drain.
-		vtApplyStyles(rec, vtPreClass(b.vt, types));
-		recs.push(rec);
+		vtApplyStyles(recs[i], preClasses[i]);
 	}
 	VT_DIRTY.clear();
 	VT_STATE = VT_PENDING_UPDATE;
@@ -4288,23 +4289,19 @@ function vtFlush(work: () => void = flushWork): void {
 		}
 		const exited = (b: Block): boolean => visibleBefore.has(b) && !visibleAfter.has(b);
 		const exits: VtRec[] = [];
+		const survived: Array<{ rec: VtRec; changed: boolean }> = [];
+		// Post-drain read pass: measure surviving rects and named entering rects
+		// BEFORE writing any post-drain styles (eliminates N forced reflows).
 		for (const rec of recs) {
 			const after = visibleAfter.get(rec.block);
 			if (after === undefined) {
 				exits.push(rec);
 			} else {
-				// The drain may have replaced the boundary's elements — re-enumerate
-				// and re-assert the SAME name so the new capture pairs with the old.
 				const before = rec.els;
 				rec.els = after;
-				const changed = VT_DIRTY.has(rec.block) || vtRectChanged(rec);
-				vtApplyStyles(rec, rec.cls === '' ? 'auto' : rec.cls);
-				if (
-					(changed || vtElsChanged(before, rec.els)) &&
-					vtResolveClass(rec.block.vt, 'update', types) !== 'none'
-				) {
-					acts.push({ kind: 'update', rec });
-				}
+				const changed =
+					VT_DIRTY.has(rec.block) || vtRectChanged(rec) || vtElsChanged(before, after);
+				survived.push({ rec, changed });
 			}
 		}
 		// Entered boundaries: named post-drain (they exist only in the NEW
@@ -4318,6 +4315,8 @@ function vtFlush(work: () => void = flushWork): void {
 			if (!visibleBefore.has(b)) enteredSet.add(b);
 		}
 		const enters: VtRec[] = [];
+		const enterClasses: string[] = [];
+		const entersByName = new Map<string, VtRec>();
 		const nestedEntered: Block[] = [];
 		for (const b of enteredSet) {
 			const anc = vtNearestBoundaryAncestor(b);
@@ -4325,13 +4324,40 @@ function vtFlush(work: () => void = flushWork): void {
 				nestedEntered.push(b);
 				continue;
 			}
-			const rec: VtRec = { block: b, els: visibleAfter.get(b)!, rect: null, name: '', cls: '' };
+			const els = visibleAfter.get(b)!;
+			const rec: VtRec = { block: b, els, rect: null, name: '', cls: '' };
+			const nm = b.vt !== null ? b.vt.name : undefined;
+			if (
+				typeof nm === 'string' &&
+				!entersByName.has(nm) &&
+				els.length > 0 &&
+				typeof els[0].getBoundingClientRect === 'function'
+			) {
+				const r = els[0].getBoundingClientRect();
+				rec.rect = { x: r.x, y: r.y, width: r.width, height: r.height };
+			}
 			const cls = vtResolveClass(b.vt, 'enter', types);
-			// An explicit name always applies (it may pair a share); an unnamed
-			// 'none' enter is fully inert — skip naming and activation.
-			if (cls !== 'none' || typeof b.vt?.name === 'string') vtApplyStyles(rec, cls);
 			recs.push(rec);
 			enters.push(rec);
+			enterClasses.push(cls);
+			if (typeof nm === 'string' && !entersByName.has(nm)) {
+				entersByName.set(nm, rec);
+			}
+		}
+		// Post-drain write pass: apply styles for survivors and entering boundaries.
+		for (let i = 0; i < survived.length; i++) {
+			const { rec, changed } = survived[i];
+			vtApplyStyles(rec, rec.cls === '' ? 'auto' : rec.cls);
+			if (changed && vtResolveClass(rec.block.vt, 'update', types) !== 'none') {
+				acts.push({ kind: 'update', rec });
+			}
+		}
+		for (let i = 0; i < enters.length; i++) {
+			const rec = enters[i];
+			const cls = enterClasses[i];
+			// An explicit name always applies (it may pair a share); an unnamed
+			// 'none' enter is fully inert — skip naming and activation.
+			if (cls !== 'none' || typeof rec.block.vt?.name === 'string') vtApplyStyles(rec, cls);
 			if (cls !== 'none') acts.push({ kind: 'enter', rec });
 		}
 		// Shared-element pairing: an exiting NAMED boundary whose name also
@@ -4340,21 +4366,19 @@ function vtFlush(work: () => void = flushWork): void {
 		// side's onEnter are suppressed). Both sides must be in-viewport or the
 		// pair decays to separate exit/enter (React's rule).
 		const sharedBlocks = new Set<Block>();
+		const suppressedEnters = new Set<VtRec>();
 		for (const exitRec of exits) {
 			const nm = exitRec.block.vt !== null ? exitRec.block.vt.name : undefined;
-			let paired: VtRec | null = null;
-			if (typeof nm === 'string') {
-				for (const enterRec of enters) {
-					if (enterRec.block.vt !== null && enterRec.block.vt.name === nm) {
-						paired = enterRec;
-						break;
-					}
-				}
-			}
+			const paired = typeof nm === 'string' ? (entersByName.get(nm) ?? null) : null;
 			if (paired !== null) {
 				const exitVisible = exitRec.rect === null || vtInViewport(exitRec.rect);
 				let enterVisible = true;
-				if (paired.els.length > 0 && typeof paired.els[0].getBoundingClientRect === 'function') {
+				if (paired.rect !== null) {
+					enterVisible = vtInViewport(paired.rect);
+				} else if (
+					paired.els.length > 0 &&
+					typeof paired.els[0].getBoundingClientRect === 'function'
+				) {
 					const r = paired.els[0].getBoundingClientRect();
 					enterVisible = vtInViewport({ x: r.x, y: r.y, width: r.width, height: r.height });
 				}
@@ -4364,13 +4388,8 @@ function vtFlush(work: () => void = flushWork): void {
 					if (vtResolveClass(exitRec.block.vt, 'share', types) !== 'none') {
 						acts.push({ kind: 'share', rec: exitRec });
 					}
-					// Suppress the entering side's own enter activation.
-					for (let i = 0; i < acts.length; i++) {
-						if (acts[i].rec === paired && acts[i].kind === 'enter') {
-							acts.splice(i, 1);
-							break;
-						}
-					}
+					// Suppress the entering side's own enter activation in O(1).
+					suppressedEnters.add(paired);
 					continue;
 				}
 			}
@@ -4383,6 +4402,9 @@ function vtFlush(work: () => void = flushWork): void {
 			if (vtResolveClass(exitRec.block.vt, 'exit', types) !== 'none') {
 				acts.push({ kind: 'exit', rec: exitRec });
 			}
+		}
+		if (suppressedEnters.size > 0) {
+			acts = acts.filter((a) => !(a.kind === 'enter' && suppressedEnters.has(a.rec)));
 		}
 		// Parent enter/exit relays (React's enableViewTransitionParentEnterExit):
 		// a nested boundary inside a unit that exited/entered as a whole
@@ -4727,20 +4749,256 @@ function drainRefDetaches(): void {
 	}
 }
 
+let DISPOSED_GENERATION = 0;
+const INACTIVE_BLOCKS = new Set<Block>();
+function setBlockInactive(block: Block, inactive: boolean): void {
+	if (block.inactive === inactive) return;
+	block.inactive = inactive;
+	if (inactive) INACTIVE_BLOCKS.add(block);
+	else INACTIVE_BLOCKS.delete(block);
+}
+
+/**
+ * Build a sparse virtual forest of queued blocks via prefix-memoized parentBlock
+ * walks (each ancestor block is visited at most once across the entire queue)
+ * and return the post-order block sequence in O(N + U) time.
+ */
+function buildPostOrderBlockForest(
+	queuedBlocks: Block[],
+	blockOrderKey?: Map<Block, number>,
+): { roots: Block[]; childrenOf: Map<Block, Block[]> } {
+	const queuedSet = new Set<Block>(queuedBlocks);
+	const nearestAnc = new Map<Block, Block | null>();
+	const path: Block[] = [];
+	for (let i = 0; i < queuedBlocks.length; i++) {
+		const b = queuedBlocks[i];
+		let cur: Block | null = b.parentBlock;
+		let found: Block | null = null;
+		while (cur !== null) {
+			if (queuedSet.has(cur)) {
+				found = cur;
+				break;
+			}
+			const cached = nearestAnc.get(cur);
+			if (cached !== undefined) {
+				found = cached;
+				break;
+			}
+			path.push(cur);
+			cur = cur.parentBlock;
+		}
+		while (path.length > 0) {
+			nearestAnc.set(path.pop()!, found);
+		}
+		nearestAnc.set(b, found);
+	}
+	const roots: Block[] = [];
+	const childrenOf = new Map<Block, Block[]>();
+	for (let i = 0; i < queuedBlocks.length; i++) {
+		const b = queuedBlocks[i];
+		const anc = nearestAnc.get(b) ?? null;
+		if (anc === null) {
+			roots.push(b);
+		} else {
+			let kids = childrenOf.get(anc);
+			if (kids === undefined) childrenOf.set(anc, (kids = []));
+			kids.push(b);
+		}
+	}
+	if (blockOrderKey !== undefined) {
+		const cmp = (a: Block, b: Block): number => blockOrderKey.get(a)! - blockOrderKey.get(b)!;
+		if (roots.length > 1) roots.sort(cmp);
+		for (const kids of childrenOf.values()) {
+			if (kids.length > 1) kids.sort(cmp);
+		}
+	}
+	return { roots, childrenOf };
+}
+
+/** Sort queued ref attaches in React's post-order (descendant-before-ancestor) in O(N + U). */
+function sortRefAttachesPostOrder(q: RefAttach[]): RefAttach[] {
+	const n = q.length;
+	if (n <= 1) return q;
+	const buckets = new Map<Block, RefAttach[]>();
+	const blockFirstIdx = new Map<Block, number>();
+	let nullEntries: Array<{ idx: number; item: RefAttach }> | null = null;
+	for (let i = 0; i < n; i++) {
+		const r = q[i];
+		const b = r.block;
+		if (b === null) {
+			(nullEntries ??= []).push({ idx: i, item: r });
+			continue;
+		}
+		let list = buckets.get(b);
+		if (list === undefined) {
+			buckets.set(b, (list = [r]));
+			blockFirstIdx.set(b, i);
+		} else {
+			list.push(r);
+		}
+	}
+	if (buckets.size <= 1) return q;
+	const { roots, childrenOf } = buildPostOrderBlockForest([...buckets.keys()]);
+	const out: RefAttach[] = [];
+	const stackBlock: Block[] = [];
+	const stackIdx: number[] = [];
+	let nullPos = 0;
+	for (let r = 0; r < roots.length; r++) {
+		const root = roots[r];
+		if (nullEntries !== null) {
+			const rootIdx = blockFirstIdx.get(root)!;
+			while (nullPos < nullEntries.length && nullEntries[nullPos].idx < rootIdx) {
+				out.push(nullEntries[nullPos++].item);
+			}
+		}
+		stackBlock.push(root);
+		stackIdx.push(0);
+		while (stackBlock.length > 0) {
+			const top = stackBlock.length - 1;
+			const b = stackBlock[top];
+			const kids = childrenOf.get(b);
+			const idx = stackIdx[top];
+			if (kids !== undefined && idx < kids.length) {
+				stackIdx[top] = idx + 1;
+				stackBlock.push(kids[idx]);
+				stackIdx.push(0);
+			} else {
+				stackBlock.pop();
+				stackIdx.pop();
+				const list = buckets.get(b)!;
+				for (let k = 0; k < list.length; k++) out.push(list[k]);
+			}
+		}
+	}
+	if (nullEntries !== null) {
+		while (nullPos < nullEntries.length) out.push(nullEntries[nullPos++].item);
+	}
+	return out;
+}
+
+/** Sort a single block's effects keeping same-scope entries contiguous in order||seq order. */
+function sortBlockEffects(list: PendingEffect[]): void {
+	if (list.length <= 1) return;
+	const firstScope = list[0].scope;
+	let singleScope = true;
+	for (let i = 1; i < list.length; i++) {
+		if (list[i].scope !== firstScope) {
+			singleScope = false;
+			break;
+		}
+	}
+	if (singleScope) {
+		list.sort((a, b) => a.order - b.order || a.seq - b.seq);
+		return;
+	}
+	const byScope = new Map<Scope, { minSeq: number; items: PendingEffect[] }>();
+	for (let i = 0; i < list.length; i++) {
+		const e = list[i];
+		let group = byScope.get(e.scope);
+		if (group === undefined) {
+			byScope.set(e.scope, (group = { minSeq: e.seq, items: [e] }));
+		} else {
+			if (e.seq < group.minSeq) group.minSeq = e.seq;
+			group.items.push(e);
+		}
+	}
+	const groups = [...byScope.values()].sort((a, b) => a.minSeq - b.minSeq);
+	let write = 0;
+	for (let g = 0; g < groups.length; g++) {
+		const items = groups[g].items;
+		if (items.length > 1) items.sort((a, b) => a.order - b.order || a.seq - b.seq);
+		for (let k = 0; k < items.length; k++) list[write++] = items[k];
+	}
+}
+
+/** Sort pending effects in React's post-order (descendant-before-ancestor) in O(N + U). */
+function sortEffectsPostOrder(q: PendingEffect[]): PendingEffect[] {
+	const n = q.length;
+	if (n <= 1) return q;
+	const buckets = new Map<Block, PendingEffect[]>();
+	const minSeq = new Map<Block, number>();
+	for (let i = 0; i < n; i++) {
+		const e = q[i];
+		const b = e.scope.block;
+		let list = buckets.get(b);
+		if (list === undefined) {
+			buckets.set(b, (list = [e]));
+			minSeq.set(b, e.seq);
+		} else {
+			list.push(e);
+			if (e.seq < minSeq.get(b)!) minSeq.set(b, e.seq);
+		}
+	}
+	if (buckets.size === 1) {
+		const only = buckets.values().next().value!;
+		sortBlockEffects(only);
+		return only;
+	}
+	const { roots, childrenOf } = buildPostOrderBlockForest([...buckets.keys()], minSeq);
+	const out: PendingEffect[] = [];
+	const stackBlock: Block[] = [];
+	const stackIdx: number[] = [];
+	for (let r = 0; r < roots.length; r++) {
+		stackBlock.push(roots[r]);
+		stackIdx.push(0);
+		while (stackBlock.length > 0) {
+			const top = stackBlock.length - 1;
+			const b = stackBlock[top];
+			const kids = childrenOf.get(b);
+			const idx = stackIdx[top];
+			if (kids !== undefined && idx < kids.length) {
+				stackIdx[top] = idx + 1;
+				stackBlock.push(kids[idx]);
+				stackIdx.push(0);
+			} else {
+				stackBlock.pop();
+				stackIdx.pop();
+				const list = buckets.get(b)!;
+				sortBlockEffects(list);
+				for (let k = 0; k < list.length; k++) out.push(list[k]);
+			}
+		}
+	}
+	return out;
+}
+
 /** Drain queued mount ref attaches in React's post-order (descendant-before-ancestor). */
 function drainRefAttaches(): void {
 	if (refAttachQueue.length === 0) return;
-	const q = refAttachQueue.splice(0);
-	// ES stable sort preserves the queue's DFS/source order for disjoint subtrees;
-	// comparePostOrder moves only descendants ahead of their queued ancestors.
-	q.sort((a, b) => comparePostOrder(a.block, 0, b.block, 0));
+	const q = sortRefAttachesPostOrder(refAttachQueue.splice(0));
+	// Prefix-memoize alive-subtree proofs, invalidated whenever any block unmounts.
+	let aliveGen = DISPOSED_GENERATION;
+	let aliveBlocks: Set<Block> | null = null;
+	const path: Block[] = [];
 	for (const r of q) {
 		// Skip attaches whose owning subtree was unmounted earlier in THIS flush
 		// (e.g. a try boundary caught a mount-time throw and ran unmountBlock +
 		// the ref-detach cleanup). Without this guard the deferred attach would
 		// re-run on a torn-down node — firing a callback ref on a dead element and
 		// resurrecting an object ref the cleanup just nulled.
-		if (blockSubtreeDisposed(r.block)) continue;
+		if (r.block !== null) {
+			if (DISPOSED_GENERATION !== aliveGen) {
+				aliveGen = DISPOSED_GENERATION;
+				if (aliveBlocks !== null) aliveBlocks.clear();
+			}
+			let disposed = false;
+			let cur: Block | null = r.block;
+			path.length = 0;
+			while (cur !== null) {
+				if (cur.disposed) {
+					disposed = true;
+					break;
+				}
+				if (aliveBlocks !== null && aliveBlocks.has(cur)) break;
+				path.push(cur);
+				cur = cur.parentBlock;
+			}
+			if (disposed) continue;
+			if (path.length > 0) {
+				aliveBlocks ??= new Set();
+				for (let i = 0; i < path.length; i++) aliveBlocks.add(path[i]);
+			}
+		}
 		const activity = activityRefState?.get(r.el);
 		if (activity !== undefined && findHiddenActivity(r.block) !== null) {
 			activity.hidden = true;
@@ -5063,32 +5321,6 @@ function blockIsAncestorOf(anc: Block, node: Block): boolean {
 	return false;
 }
 
-// React's commit order is a post-order tree walk: a node's descendants fire before it,
-// and disjoint subtrees fire in tree order. We reconstruct that from the flat queues:
-// descendant-before-ancestor via the parentBlock chain; everything else (disjoint
-// subtrees, and multiple entries on the SAME block) falls back to enqueue order, which
-// IS tree order because rendering is top-down DFS pre-order. Effects pass their explicit
-// sequence; refs pass equal sequence values and rely on ES stable sort to retain their
-// queue order. This is correct where a plain depth sort was not — a shallow node in an
-// earlier sibling subtree must fire before a deeper node in a LATER sibling subtree,
-// which depth alone gets backwards.
-function comparePostOrder(
-	aBlock: Block | null,
-	aSeq: number,
-	bBlock: Block | null,
-	bSeq: number,
-): number {
-	if (aBlock !== bBlock && aBlock !== null && bBlock !== null) {
-		if (blockIsAncestorOf(aBlock, bBlock)) return 1; // a is ancestor of b → a fires AFTER b
-		if (blockIsAncestorOf(bBlock, aBlock)) return -1; // b is ancestor of a → a fires BEFORE b
-	}
-	return aSeq - bSeq;
-}
-function compareEffectPostOrder(a: PendingEffect, b: PendingEffect): number {
-	if (a.scope === b.scope) return a.order - b.order || a.seq - b.seq;
-	return comparePostOrder(a.scope.block, a.seq, b.scope.block, b.seq);
-}
-
 /** Fire (and clear) the CURRENT cleanup of the slot behind a queued effect. */
 function reportEffectError(block: Block, error: unknown): void {
 	const handler = findTryHandler(block);
@@ -5202,15 +5434,14 @@ function drainMutationEffects(): PendingEffect[] | null {
 	const ins = effectQueues[INSERTION];
 	const lay = effectQueues[LAYOUT];
 	if (ins.length === 0 && lay.length === 0) return null;
-	const q =
+	const raw =
 		ins.length === 0
 			? lay.splice(0)
 			: lay.length === 0
 				? ins.splice(0)
 				: ins.splice(0).concat(lay.splice(0));
 	// React parity: fire in post-order (child-before-parent, siblings in tree order).
-	// Stable sort preserves enqueue order for entries the comparator treats as equal.
-	q.sort(compareEffectPostOrder);
+	const q = sortEffectsPostOrder(raw);
 	const n = q.length;
 	let i = 0;
 	while (i < n) {
@@ -5265,8 +5496,7 @@ function drainPassivePhase(): void {
 	drainDeferredPassiveUnmounts();
 	const pending = effectQueues[PASSIVE];
 	if (pending.length === 0) return;
-	const q = pending.splice(0);
-	q.sort(compareEffectPostOrder);
+	const q = sortEffectsPostOrder(pending.splice(0));
 	for (let i = 0; i < q.length; i++) {
 		const e = q[i];
 		if (e.scope.block.disposed || (e.fn !== null && inInactiveSubtree(e.scope.block))) continue;
@@ -5661,13 +5891,21 @@ function createBlock(
 	return block;
 }
 
+let RENDER_BLOCK_DEPTH = 0;
+let DESC_NEEDS_BLOCKS_CACHE: WeakMap<object, boolean> | null = null;
+
 export function renderBlock(block: Block): void {
 	const hydration = activeHydration();
-	if (hydration !== null && !hydration.owns(block)) {
-		hydration.suspend(() => renderBlockInner(block));
-		return;
+	RENDER_BLOCK_DEPTH++;
+	try {
+		if (hydration !== null && !hydration.owns(block)) {
+			hydration.suspend(() => renderBlockInner(block));
+			return;
+		}
+		renderBlockInner(block);
+	} finally {
+		if (--RENDER_BLOCK_DEPTH === 0) DESC_NEEDS_BLOCKS_CACHE = null;
 	}
-	renderBlockInner(block);
 }
 
 function enqueueEffectEventUpdate(entry: PendingEffectEvent): void {
@@ -6384,6 +6622,8 @@ function unmountBlock(block: Block, detachDom: boolean = true): void {
 
 function unmountBlockInner(block: Block, detachDom: boolean): void {
 	block.disposed = true;
+	DISPOSED_GENERATION++;
+	if (block.inactive) setBlockInactive(block, false);
 	const owner = block.idState.renderOwner;
 	if (owner?.current === block) {
 		owner.generation++;
@@ -7256,6 +7496,7 @@ function depsChanged(prev: any[] | undefined, next: any[] | undefined): boolean 
 // reveal, deactivateScope has cleared each effect slot's deps, so the
 // re-render re-enqueues and the effect finally fires.
 function inInactiveSubtree(block: Block | null): boolean {
+	if (INACTIVE_BLOCKS.size === 0) return false;
 	for (let a = block; a !== null; a = a.parentBlock) {
 		if (a.inactive) return true;
 	}
@@ -11486,6 +11727,10 @@ class HydrationCapability {
 	readonly liteRanges = new WeakMap<Scope, HydratedLiteRange>();
 	readonly classWrites = new Map<Element, PendingHydrationClassWrite>();
 	private readonly textWarnings = new Map<Text, PendingHydrationTextWarning>();
+	private ownedBlocks: Set<Block> | null = null;
+	private unownedBlocks: Set<Block> | null = null;
+	private closeCache: Map<Node, Map<Node, Comment>> | null = null;
+	private seenCloseParents: Set<Node> | null = null;
 	/** Skip component-frame adoption until the declared container owner. */
 	passthroughRanges = false;
 
@@ -11500,10 +11745,32 @@ class HydrationCapability {
 	}
 
 	owns(block: Block): boolean {
+		if (block === this.rootBlock) return true;
+		if (this.ownedBlocks !== null && this.ownedBlocks.has(block)) return true;
+		if (this.unownedBlocks !== null && this.unownedBlocks.has(block)) return false;
+		const path: Block[] = [];
+		let owned = false;
 		for (let current: Block | null = block; current !== null; current = current.parentBlock) {
-			if (current === this.rootBlock) return true;
+			if (
+				current === this.rootBlock ||
+				(this.ownedBlocks !== null && this.ownedBlocks.has(current))
+			) {
+				owned = true;
+				break;
+			}
+			if (this.unownedBlocks !== null && this.unownedBlocks.has(current)) {
+				break;
+			}
+			path.push(current);
 		}
-		return false;
+		if (owned) {
+			const set = (this.ownedBlocks ??= new Set());
+			for (let i = 0; i < path.length; i++) set.add(path[i]);
+		} else {
+			const set = (this.unownedBlocks ??= new Set());
+			for (let i = 0; i < path.length; i++) set.add(path[i]);
+		}
+		return owned;
 	}
 
 	suspend<T>(fn: () => T): T {
@@ -11523,8 +11790,64 @@ class HydrationCapability {
 		return isBlockClose(node);
 	}
 
+	private buildParentCloseIndex(parent: Node): Map<Node, Comment> {
+		const pairs = new Map<Node, Comment>();
+		const stack: Node[] = [];
+		let node: Node | null = getFirstChild(parent);
+		while (node !== null) {
+			if (node.nodeType === 8) {
+				const data = (node as Comment).data;
+				let close = data === HYDRATION_END;
+				let nestedOpen = data === HYDRATION_START;
+				if (!close && !nestedOpen && data.length > 1) {
+					const first = data.charCodeAt(0);
+					if (first === HYDRATION_END.charCodeAt(0)) {
+						close = hydrationMarkerMultiplicity(data, false) > 0;
+					} else if (first === HYDRATION_START.charCodeAt(0)) {
+						nestedOpen = hydrationMarkerMultiplicity(data, true) > 0;
+					}
+				}
+				if (close) {
+					if (stack.length > 0) pairs.set(stack.pop()!, node as Comment);
+				} else if (nestedOpen) {
+					stack.push(node);
+				}
+			}
+			node = getNextSibling(node);
+		}
+		(this.closeCache ??= new Map()).set(parent, pairs);
+		return pairs;
+	}
+
+	private invalidateParentCloseIndex(parent: Node | null): void {
+		if (parent !== null && this.closeCache !== null) this.closeCache.delete(parent);
+	}
+
 	close(open: Node): Comment {
-		const found = findMatchingClose(open);
+		let found: Comment | undefined;
+		const parent = open.parentNode;
+		if (parent !== null) {
+			let pairs = this.closeCache?.get(parent);
+			if (pairs !== undefined) {
+				const candidate = pairs.get(open);
+				if (candidate !== undefined && candidate.parentNode === parent) {
+					found = candidate;
+				} else {
+					this.closeCache!.delete(parent);
+					pairs = undefined;
+				}
+			}
+			if (found === undefined) {
+				const seen = (this.seenCloseParents ??= new Set());
+				if (seen.has(parent)) {
+					pairs = this.buildParentCloseIndex(parent);
+					found = pairs.get(open);
+				} else {
+					seen.add(parent);
+				}
+			}
+		}
+		if (found === undefined) found = findMatchingClose(open);
 		if (
 			!this.hasAdjacentRangePair &&
 			isBlockOpen(open.previousSibling) &&
@@ -11573,6 +11896,7 @@ class HydrationCapability {
 	}
 
 	removeRange(start: Node, end: Node): void {
+		this.invalidateParentCloseIndex(start.parentNode);
 		removeHydrationRange(start, end);
 	}
 
@@ -11767,6 +12091,7 @@ class HydrationCapability {
 		}
 		this.node = null;
 		this.abandoned = true;
+		if (this.closeCache !== null) this.closeCache.clear();
 	}
 
 	clone<T extends Node>(template: T, loc?: string, partialStyles?: string): T {
@@ -11846,9 +12171,11 @@ class HydrationCapability {
 			if (isBlockOpen(cursor)) {
 				const close = this.close(cursor);
 				this.node = close.nextSibling;
+				this.invalidateParentCloseIndex(cursor.parentNode);
 				removeHydrationRange(cursor, close);
 			} else {
 				this.node = cursor.nextSibling;
+				this.invalidateParentCloseIndex(cursor.parentNode);
 				(cursor as ChildNode).remove();
 			}
 			if (claimsRoot)
@@ -20488,21 +20815,29 @@ function reconcileDeoptChildren(el: Element, children: any, ownerBlock: Block): 
 			}
 		}
 	}
-	// Order survivors/new nodes to match the descriptor. With foreign ranges present,
-	// index against the i-th OWNED live child (a foreign range floats in place,
-	// like a React portal whose container children reorder around it).
+	// Order survivors/new nodes to match the descriptor in a single O(N + F)
+	// forward cursor pass (avoiding both O(N^2) liveOwnedChildAt rescans and
+	// O(N^2) live ChildNodeList indexing on reorders). With foreign ranges
+	// present, advance over foreign portal ranges so they float in place.
+	const adoptHydration = hydrationOwnsUnstamped === true;
+	let cur: Node | null = hasForeign
+		? nextOwnedChild(getFirstChild(el), adoptHydration)
+		: getFirstChild(el);
 	for (let i = 0; i < result.length; i++) {
 		const want = result[i];
-		const at = hasForeign
-			? liveOwnedChildAt(el, i, hydrationOwnsUnstamped === true)
-			: (existing[i] ?? null);
-		if (at !== want) {
-			if (journal) journalRootChildren(el);
-			if (renderingFocus === null) el.insertBefore(want, at);
-			else {
-				captureFocusedMovement(el, renderingFocus);
-				moveFocusedNodeBefore(el, want, at, renderingFocus);
-			}
+		if (cur === want) {
+			const next = getNextSibling(cur);
+			cur = hasForeign ? nextOwnedChild(next, adoptHydration) : next;
+			continue;
+		}
+		if (journal) journalRootChildren(el);
+		if (renderingFocus === null) {
+			el.insertBefore(want, cur);
+		} else {
+			captureFocusedMovement(el, renderingFocus);
+			moveFocusedNodeBefore(el, want, cur, renderingFocus);
+			const next = getNextSibling(want);
+			cur = hasForeign ? nextOwnedChild(next, adoptHydration) : next;
 		}
 	}
 }
@@ -20510,19 +20845,16 @@ function reconcileDeoptChildren(el: Element, children: any, ownerBlock: Block): 
 // Resume point of an owned-children walk after a foreign portal range: the first
 // node AFTER the range close (`end`). Tolerates a torn range (the close was removed
 // out from under us) by resuming right after `start`, so the walk can never loop.
-// Shared by reconcileDeoptChildren's owned-children scan and liveOwnedChildAt.
+// Shared by reconcileDeoptChildren's owned-children scan and nextOwnedChild.
 function nodeAfterPortalRange(start: Node, end: Node): Node | null {
 	let m: Node | null = start;
 	while (m !== null && m !== end) m = getNextSibling(m);
 	return getNextSibling(m ?? start);
 }
 
-// The i-th child of `el` that the de-opt reconciler OWNS, skipping foreign
-// `<!--portal-->…<!--/portal-->` ranges (see reconcileDeoptChildren). Live walk —
-// called per reorder step, only when a foreign range exists.
-function liveOwnedChildAt(el: Element, index: number, adoptHydrationChildren = false): Node | null {
-	let i = 0;
-	let scan: Node | null = getFirstChild(el);
+// First child at or after `scan` that the de-opt reconciler OWNS, skipping
+// foreign `<!--portal-->…<!--/portal-->` ranges and unstamped foreign nodes.
+function nextOwnedChild(scan: Node | null, adoptHydrationChildren = false): Node | null {
 	while (scan !== null) {
 		const rangeEnd = (scan as any).$$portalEnd as Node | undefined;
 		if (rangeEnd != null) {
@@ -20537,9 +20869,7 @@ function liveOwnedChildAt(el: Element, index: number, adoptHydrationChildren = f
 			scan = getNextSibling(scan);
 			continue;
 		}
-		if (i === index) return scan;
-		i++;
-		scan = getNextSibling(scan);
+		return scan;
 	}
 	return null;
 }
@@ -20834,20 +21164,32 @@ function mappedDeoptItemBody(item: any, scope: Scope): void {
 // its components need reconcilable, unmountable Blocks — so the de-opt
 // paths (childSlot, deoptItemBody) route it through `hostElementBody`/componentSlot
 // instead. Pure host/text subtrees return false and keep the cheap rebuild path.
-function descNeedsBlocks(value: any): boolean {
+// Bit 0: needsBlocks (1 = true, 0 = false). Bit 1: uncacheable (2 = scoped getter encountered).
+function descNeedsBlocksTagged(value: any, cache: WeakMap<object, boolean> | null): number {
 	// A render-FUNCTION child (the `.tsrx` lowering of `<Host>{children}</Host>` passes
 	// `props.children` as a component body, not a descriptor) needs a Block: childSlot
 	// renders a function value as a component. Without this a `.tsrx` consumer's children
 	// reaching a `.ts` component's host element via createElement (e.g. FloatingOverlay's
 	// `createElement('div', {children})`) would hit the raw reconciler, which renders a
 	// function child as nothing.
-	if (typeof value === 'function') return true;
-	if (value == null || typeof value !== 'object') return false;
+	if (typeof value === 'function') return 1;
+	if (value == null || typeof value !== 'object') return 0;
+	if (cache !== null) {
+		const cached = cache.get(value);
+		if (cached !== undefined) return cached ? 1 : 0;
+	}
 	if (Array.isArray(value)) {
+		let uncacheable = 0;
 		for (let i = 0; i < value.length; i++) {
-			if (descNeedsBlocks(value[i])) return true;
+			const r = descNeedsBlocksTagged(value[i], cache);
+			uncacheable |= r & 2;
+			if ((r & 1) !== 0) {
+				if (cache !== null && uncacheable === 0) cache.set(value, true);
+				return 1 | uncacheable;
+			}
 		}
-		return false;
+		if (cache !== null && uncacheable === 0) cache.set(value, false);
+		return uncacheable;
 	}
 	// A host descriptor can contain a re-iterable collection or a one-shot
 	// iterator as its positional children. Route it through hostElementBody so
@@ -20855,25 +21197,40 @@ function descNeedsBlocks(value: any): boolean {
 	// as a keyed list. The raw host reconciler treats unknown objects as empty;
 	// consuming here merely to inspect for component descendants would also
 	// exhaust generators before the real render.
-	if (!isElementDescriptor(value) && childrenIterator(value) !== null) return true;
+	if (!isElementDescriptor(value) && childrenIterator(value) !== null) return 1;
 	if (value.$$kind === ELEMENT_TAG) {
+		const scoped =
+			(value.props != null && SCOPED_ELEMENT_PROPS.has(value.props)) ||
+			(value as any)[SCOPED_VALUE_RECORD] !== undefined;
 		// A Fragment descriptor is reconciled by childSlot's fragment-aware list
 		// path. If it appears below a host descriptor, keep that host on the Block
 		// path so the Fragment boundary is not mistaken for a raw host node.
 		if (
 			value.type === Fragment ||
-			(activityDescriptorDispatch !== null && value.type === activityDescriptorDispatch.type)
-		)
-			return true;
-		// A component descriptor (function `type`) always needs a Block; a host
-		// descriptor needs one only if its own children do (recurse).
-		return typeof value.type === 'function' || descNeedsBlocks(value.children);
+			(activityDescriptorDispatch !== null && value.type === activityDescriptorDispatch.type) ||
+			typeof value.type === 'function'
+		) {
+			if (cache !== null && !scoped) cache.set(value, true);
+			return scoped ? 3 : 1;
+		}
+		const r = descNeedsBlocksTagged(value.children, cache);
+		const uncacheable = scoped ? 2 : r & 2;
+		const needs = (r & 1) !== 0;
+		if (cache !== null && uncacheable === 0) cache.set(value, needs);
+		return (needs ? 1 : 0) | uncacheable;
 	}
 	// A portal descriptor renders into a foreign target via its own Block, so an
 	// array containing one (e.g. `useDecorators()` returning an array of portals)
 	// must route through childSlot, not the raw host reconciler.
-	if (value.$$kind === PORTAL_TAG) return true;
-	return false;
+	if (value.$$kind === PORTAL_TAG) return 1;
+	return 0;
+}
+
+function descNeedsBlocks(value: any): boolean {
+	if (typeof value === 'function') return true;
+	if (value == null || typeof value !== 'object') return false;
+	const cache = RENDER_BLOCK_DEPTH > 0 ? (DESC_NEEDS_BLOCKS_CACHE ??= new WeakMap()) : null;
+	return (descNeedsBlocksTagged(value, cache) & 1) !== 0;
 }
 
 // Stable render body for a HOST element produced via `createElement` (the de-opt
@@ -24972,7 +25329,7 @@ function hideTryContentAndMountPending(
 		// this still-hidden primary are uncommitted work too; do not publish them at
 		// the fallback commit.
 		discardSubtreeRefAttaches(persistent, uncommittedRefs);
-		persistent.inactive = true;
+		setBlockInactive(persistent, true);
 	}
 	if (!mountPendingBody(state)) return false;
 	if (state.parentBlock.disposed || state.branch !== 2) return false;
@@ -25132,7 +25489,7 @@ function commitResumeInner(state: TrySlot): void {
 			if (wasHeld) tryBlock.pendingMode = 'transition';
 			// Reveal: clear the hidden-subtree inactive flag (set on hide) so its effects
 			// re-enqueue + re-fire (recreate) during this resume render.
-			tryBlock.inactive = false;
+			setBlockInactive(tryBlock, false);
 			if (stagedCapture !== null) {
 				// attemptHiddenReveal already completed this exact transition render while
 				// the fallback was visible. Commit its deferred effects/refs/store checks now
@@ -25585,7 +25942,7 @@ function attemptHiddenRevealInner(
 	showTryBlock(state);
 	tryBlock.body = state.tryBody;
 	tryBlock.extra = state.env;
-	tryBlock.inactive = false;
+	setBlockInactive(tryBlock, false);
 	const retryMode =
 		scheduledMode ??
 		tryBlock.pendingMode ??
@@ -25625,14 +25982,14 @@ function attemptHiddenRevealInner(
 			// Still suspended — hide the try DOM again (the pending arm never moved)
 			// and keep/refresh the resume wiring for the (possibly new) thenable.
 			hideTryBlock(state);
-			tryBlock.inactive = true;
+			setBlockInactive(tryBlock, true);
 			attachResume(state, thrown.thenable);
 		} else if (retryOnly) {
 			// A rejected wakeable or render error is still a retry-only commit.
 			// Keep its exact reason, error UI and report private until the budget
 			// expires. Newer urgent inputs can supersede the failed attempt.
 			hideTryBlock(state);
-			tryBlock.inactive = true;
+			setBlockInactive(tryBlock, true);
 			state.pendingThenable = null;
 			queueSuspenseRetry(state, { error: thrown });
 		} else {
@@ -25657,7 +26014,7 @@ function attemptHiddenRevealInner(
 		state.stagedCapture = hiddenCapture;
 		state.stagedEffectDeps = effectDeps;
 		hideTryBlock(state);
-		tryBlock.inactive = true;
+		setBlockInactive(tryBlock, true);
 		if (stagesHeldTransition) {
 			STAGED_REVEALS.add(state);
 			queueMicrotask(flushStagedRevealsIfReady);
@@ -27907,7 +28264,7 @@ export function activityBlock(
 		// preserved state/DOM without making descendants consume unrelated server
 		// nodes. The same recovery handles a visible client over hidden server HTML.
 		if (serverRangeEmpty && hydration !== null) {
-			b.inactive = wantHidden;
+			setBlockInactive(b, wantHidden);
 			state.hidden = wantHidden;
 			if (wantHidden) setActivitySuspenseHandler(state, true);
 			hydration.deferredActivities.push(() => {
@@ -27921,7 +28278,7 @@ export function activityBlock(
 		if (wantHidden) {
 			// Mount while hidden: render children (creates state + DOM) but no
 			// effects — mark inactive BEFORE the render so enqueueEffect skips them.
-			b.inactive = true;
+			setBlockInactive(b, true);
 			state.hidden = true;
 			setActivitySuspenseHandler(state, true);
 			renderHiddenActivity(state);
@@ -27943,7 +28300,7 @@ export function activityBlock(
 			// visible → hidden: prerender latest content with effects suppressed,
 			// then commit deactivation after Effect Event publication and before
 			// hiding the still-connected DOM range.
-			b.inactive = true;
+			setBlockInactive(b, true);
 			state.hidden = true;
 			state.deactivationPending = true;
 			setActivitySuspenseHandler(state, true);
@@ -27964,7 +28321,7 @@ export function activityBlock(
 			// hidden → visible: restore DOM, clear inactive, re-render to re-fire
 			// effects (deactivateScope cleared their deps so they re-enqueue).
 			showActivityRange(state);
-			b.inactive = false;
+			setBlockInactive(b, false);
 			state.hidden = false;
 			state.deactivationPending = false;
 			setActivitySuspenseHandler(state, false);
@@ -30262,6 +30619,10 @@ interface HydrationRangeGroup {
 	blocks: Block[];
 	liteScopes: Scope[];
 	owners: CoalescedRangeOwner[];
+	/** Union-find parent when absorbed into an outer/shared range; null if root. */
+	parent: HydrationRangeGroup | null;
+	/** True if this group's link to its root crossed a strict-nesting borrow merge. */
+	borrowed: boolean;
 }
 
 /** True when a compiled ref manifest contains a `<Fragment ref>` binding. */
@@ -30292,6 +30653,34 @@ function coalesceHydratedRanges(
 	const ownerGroups = new WeakMap<object, HydrationRangeGroup>();
 	const seenBlocks = new WeakSet<Block>();
 	const seenScopes = new WeakSet<Scope>();
+	const allGroups: HydrationRangeGroup[] = [];
+
+	function findGroup(group: HydrationRangeGroup): HydrationRangeGroup {
+		let root = group;
+		while (root.parent !== null) root = root.parent;
+		// Path compression preserving whether any hop along the chain was a borrow.
+		let cur = group;
+		while (cur.parent !== null) {
+			const next = cur.parent;
+			// Collect borrowed along chain bottom-up using a small stack only if depth > 1.
+			if (next === root) break;
+			const chain: HydrationRangeGroup[] = [];
+			let walk = cur;
+			while (walk.parent !== null && walk.parent !== root) {
+				chain.push(walk);
+				walk = walk.parent;
+			}
+			let borrowed = walk.borrowed;
+			for (let i = chain.length - 1; i >= 0; i--) {
+				const node = chain[i];
+				borrowed = borrowed || node.borrowed;
+				node.borrowed = borrowed;
+				node.parent = root;
+			}
+			break;
+		}
+		return root;
+	}
 
 	function makeGroup(
 		startNode: Node | null,
@@ -30312,23 +30701,14 @@ function coalesceHydratedRanges(
 			blocks: block === undefined ? [] : [block],
 			liteScopes: liteScope === undefined ? [] : [liteScope],
 			owners: owner === undefined ? [] : [owner],
+			parent: null,
+			borrowed: false,
 		};
+		allGroups.push(group);
 		if (block !== undefined) blockGroups.set(block, group);
 		if (liteScope !== undefined) scopeGroups.set(liteScope, group);
 		if (owner !== undefined) ownerGroups.set(owner, group);
 		return group;
-	}
-
-	function appendUnique<T>(target: T[], source: T[]): void {
-		for (let i = 0; i < source.length; i++) {
-			if (target.indexOf(source[i]) === -1) target.push(source[i]);
-		}
-	}
-
-	function remapGroup(from: HydrationRangeGroup, to: HydrationRangeGroup): void {
-		for (let i = 0; i < from.blocks.length; i++) blockGroups.set(from.blocks[i], to);
-		for (let i = 0; i < from.liteScopes.length; i++) scopeGroups.set(from.liteScopes[i], to);
-		for (let i = 0; i < from.owners.length; i++) ownerGroups.set(from.owners[i], to);
 	}
 
 	function writeMultiplicity(group: HydrationRangeGroup): void {
@@ -30336,17 +30716,17 @@ function coalesceHydratedRanges(
 		group.end.data = group.depth === 1 ? HYDRATION_END : HYDRATION_END + String(group.depth);
 	}
 
-	/** Merge bookkeeping for two runtime owners that already share one pair. */
+	/** Merge bookkeeping for two runtime owners that already share one pair in O(1). */
 	function unifySharedPair(
 		outer: HydrationRangeGroup,
 		inner: HydrationRangeGroup,
 	): HydrationRangeGroup {
+		outer = findGroup(outer);
+		inner = findGroup(inner);
 		if (outer === inner) return outer;
 		outer.depth = Math.max(outer.depth, inner.depth);
-		appendUnique(outer.blocks, inner.blocks);
-		appendUnique(outer.liteScopes, inner.liteScopes);
-		appendUnique(outer.owners, inner.owners);
-		remapGroup(inner, outer);
+		inner.parent = outer;
+		inner.borrowed = false;
 		writeMultiplicity(outer);
 		return outer;
 	}
@@ -30362,7 +30742,7 @@ function coalesceHydratedRanges(
 		);
 	}
 
-	/** Redirect every inner runtime owner before removing its redundant pair. */
+	/** Redirect every inner runtime owner to its final surviving outer pair. */
 	function borrowInnerRange(outer: HydrationRangeGroup, inner: HydrationRangeGroup): void {
 		for (let i = 0; i < inner.blocks.length; i++) {
 			const block = inner.blocks[i];
@@ -30395,6 +30775,8 @@ function coalesceHydratedRanges(
 		outer: HydrationRangeGroup,
 		inner: HydrationRangeGroup,
 	): HydrationRangeGroup {
+		outer = findGroup(outer);
+		inner = findGroup(inner);
 		if (outer === inner) return outer;
 		if (outer.start === inner.start && outer.end === inner.end) {
 			return unifySharedPair(outer, inner);
@@ -30404,22 +30786,22 @@ function coalesceHydratedRanges(
 		// Both inputs were decoded as safe integers, but their sum may not be. Keep
 		// both physical pairs rather than minting metadata the protocol cannot parse.
 		if (!Number.isSafeInteger(mergedDepth)) return outer;
-		borrowInnerRange(outer, inner);
 		inner.start.remove();
 		inner.end.remove();
 		outer.depth = mergedDepth;
-		appendUnique(outer.blocks, inner.blocks);
-		appendUnique(outer.liteScopes, inner.liteScopes);
-		appendUnique(outer.owners, inner.owners);
-		remapGroup(inner, outer);
+		inner.parent = outer;
+		inner.borrowed = true;
 		writeMultiplicity(outer);
 		return outer;
 	}
 
 	function attachOwner(group: HydrationRangeGroup | null, owner: CoalescedRangeOwner): void {
 		if (group === null) return;
-		if (group.owners.indexOf(owner) === -1) group.owners.push(owner);
-		ownerGroups.set(owner, group);
+		const root = findGroup(group);
+		const existing = ownerGroups.get(owner);
+		if (existing !== undefined && findGroup(existing) === root) return;
+		root.owners.push(owner);
+		ownerGroups.set(owner, root);
 	}
 
 	function isBoundaryOwner(owner: CompSlot): boolean {
@@ -30457,7 +30839,8 @@ function coalesceHydratedRanges(
 
 	function mappedGroup(value: any): HydrationRangeGroup | undefined {
 		if (value === null || typeof value !== 'object') return undefined;
-		return ownerGroups.get(value) ?? scopeGroups.get(value as Scope);
+		const g = ownerGroups.get(value) ?? scopeGroups.get(value as Scope);
+		return g === undefined ? undefined : findGroup(g);
 	}
 
 	/**
@@ -30489,7 +30872,8 @@ function coalesceHydratedRanges(
 			(registered[0] as ChildSlot).compactable &&
 			mayBorrowCandidate(registered[0])
 		) {
-			return ownerGroups.get(registered[0]) ?? null;
+			const g = ownerGroups.get(registered[0]);
+			return g === undefined ? null : findGroup(g);
 		}
 		return null;
 	}
@@ -30503,24 +30887,30 @@ function coalesceHydratedRanges(
 
 	function visitBlock(block: Block, owner?: CoalescedRangeOwner): HydrationRangeGroup | null {
 		if (seenBlocks.has(block)) {
-			const existing = blockGroups.get(block) ?? null;
+			const raw = blockGroups.get(block);
+			const existing = raw === undefined ? null : findGroup(raw);
 			if (owner !== undefined) attachOwner(existing, owner);
 			return existing;
 		}
 		seenBlocks.add(block);
 		const own = makeGroup(block.startMarker, block.endMarker, block, undefined, owner);
 		compactScopeRange(block, own);
-		return blockGroups.get(block) ?? own;
+		const raw = blockGroups.get(block);
+		return raw === undefined ? own : findGroup(raw);
 	}
 
 	function visitNestedScope(scope: Scope): HydrationRangeGroup | null {
-		if (seenScopes.has(scope)) return scopeGroups.get(scope) ?? null;
+		if (seenScopes.has(scope)) {
+			const raw = scopeGroups.get(scope);
+			return raw === undefined ? null : findGroup(raw);
+		}
 		seenScopes.add(scope);
 		const range = liteRanges.get(scope);
 		const own =
 			range === undefined ? null : makeGroup(range.start, range.end, undefined, scope, undefined);
 		compactScopeRange(scope, own);
-		return scopeGroups.get(scope) ?? own;
+		const raw = scopeGroups.get(scope);
+		return raw === undefined ? own : findGroup(raw);
 	}
 
 	function visitForSlot(state: ForSlot): void {
@@ -30583,6 +30973,14 @@ function coalesceHydratedRanges(
 	}
 
 	visitBlock(rootBlock);
+	// Single O(N) final redirect pass: each absorbed group's initial blocks,
+	// liteScopes, and owners are redirected directly to their surviving root once.
+	for (let i = 0; i < allGroups.length; i++) {
+		const group = allGroups[i];
+		if (group.parent === null) continue;
+		const root = findGroup(group);
+		if (group.borrowed) borrowInnerRange(root, group);
+	}
 }
 
 // ---------------------------------------------------------------------------
