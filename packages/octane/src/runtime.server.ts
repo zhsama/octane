@@ -190,6 +190,13 @@ let CURRENT_PU_WARM_CLAIMS: Set<object> | null = null;
 let ID_COUNTER = 0;
 let ID_PREFIX = '';
 let CSS: Map<string, string> | null = null;
+interface CssUndoEntry {
+	key: string;
+	had: boolean;
+	prev: string | undefined;
+}
+let CSS_LOG: CssUndoEntry[] | null = null;
+let DESC_NEEDS_BLOCKS_CACHE: WeakMap<object, boolean> | null = null;
 // Pre-escaped ` nonce="..."` fragment for renderer-owned inline tags emitted
 // during the active pass. Saved/restored with every other ambient so nested or
 // concurrent server renders cannot leak a CSP nonce across requests.
@@ -210,6 +217,20 @@ let PERMANENT_STATIC_HYDRATE_DEPTH = 0;
 // per-pass local capture keeps accumulating via `HEAD.html +=` even though
 // strings are immutable). Folded into the result `html` by `spliceHead` (into
 // `<head>` when present, else prepended).
+const HEAD_ADD_HINT = 0;
+const HEAD_DEL_HINT = 1;
+const HEAD_SET_SHEET = 2;
+const HEAD_SET_HINT_HTML = 3;
+const HEAD_DEL_HINT_HTML = 4;
+const HEAD_SET_XFER = 5;
+const HEAD_DEL_XFER = 6;
+interface HeadUndoEntry {
+	kind: number;
+	key: string;
+	had: boolean;
+	prev: any;
+	orderSnapshot?: Array<[string, string]>;
+}
 interface HeadBuffer {
 	html: string;
 	/**
@@ -240,8 +261,135 @@ interface HeadBuffer {
 	hintHtml: Map<string, string> | null;
 	/** Preload-seeded connection/integrity options for the matching preinit. */
 	preloadXfer: Map<string, Record<string, unknown>> | null;
+	/** Pass-local undo log for O(1) component-retry and discarded-fallback checkpoints. */
+	log: HeadUndoEntry[] | null;
 	/** Precomputed caller root namespace, unaffected by streamed useId subspaces. */
 	rootSuffix: string;
+}
+
+function headAddHint(head: HeadBuffer, key: string): void {
+	if (head.hints.has(key)) return;
+	(head.log ??= []).push({ kind: HEAD_ADD_HINT, key, had: false, prev: undefined });
+	head.hints.add(key);
+}
+
+function headDeleteHint(head: HeadBuffer, key: string): void {
+	if (!head.hints.has(key)) return;
+	(head.log ??= []).push({ kind: HEAD_DEL_HINT, key, had: true, prev: undefined });
+	head.hints.delete(key);
+}
+
+function headSetSheet(
+	head: HeadBuffer,
+	href: string,
+	entry: { precedence: string; html: string },
+): void {
+	const sheets = (head.sheets ??= new Map());
+	const had = sheets.has(href);
+	const prev = had ? sheets.get(href) : undefined;
+	(head.log ??= []).push({ kind: HEAD_SET_SHEET, key: href, had, prev });
+	sheets.set(href, entry);
+}
+
+function headSetHintHtml(head: HeadBuffer, key: string, html: string): void {
+	const hintHtml = (head.hintHtml ??= new Map());
+	const had = hintHtml.has(key);
+	const prev = had ? hintHtml.get(key) : undefined;
+	(head.log ??= []).push({ kind: HEAD_SET_HINT_HTML, key, had, prev });
+	hintHtml.set(key, html);
+}
+
+function headDeleteHintHtml(head: HeadBuffer, key: string): void {
+	const hintHtml = head.hintHtml;
+	if (hintHtml === null || !hintHtml.has(key)) return;
+	(head.log ??= []).push({
+		kind: HEAD_DEL_HINT_HTML,
+		key,
+		had: true,
+		prev: hintHtml.get(key),
+		orderSnapshot: [...hintHtml],
+	});
+	hintHtml.delete(key);
+}
+
+function headSetPreloadXfer(head: HeadBuffer, key: string, subset: Record<string, unknown>): void {
+	const xfer = (head.preloadXfer ??= new Map());
+	const had = xfer.has(key);
+	const prev = had ? xfer.get(key) : undefined;
+	(head.log ??= []).push({ kind: HEAD_SET_XFER, key, had, prev });
+	xfer.set(key, subset);
+}
+
+function headDeletePreloadXfer(head: HeadBuffer, key: string): void {
+	const xfer = head.preloadXfer;
+	if (xfer === null || !xfer.has(key)) return;
+	(head.log ??= []).push({ kind: HEAD_DEL_XFER, key, had: true, prev: xfer.get(key) });
+	xfer.delete(key);
+}
+
+function rewindCssLog(
+	css: Map<string, string> | null,
+	log: CssUndoEntry[] | null,
+	checkpoint: number,
+): void {
+	if (css === null || log === null) return;
+	while (log.length > checkpoint) {
+		const entry = log.pop()!;
+		if (entry.had) css.set(entry.key, entry.prev!);
+		else css.delete(entry.key);
+	}
+}
+
+function rewindHeadLog(
+	head: HeadBuffer,
+	checkpoint: number,
+	hadSheets: boolean,
+	hadHintHtml: boolean,
+	hadXfer: boolean,
+): void {
+	const log = head.log;
+	if (log !== null) {
+		while (log.length > checkpoint) {
+			const entry = log.pop()!;
+			switch (entry.kind) {
+				case HEAD_ADD_HINT:
+					head.hints.delete(entry.key);
+					break;
+				case HEAD_DEL_HINT:
+					head.hints.add(entry.key);
+					break;
+				case HEAD_SET_SHEET:
+					if (head.sheets !== null) {
+						if (entry.had) head.sheets.set(entry.key, entry.prev);
+						else head.sheets.delete(entry.key);
+					}
+					break;
+				case HEAD_SET_HINT_HTML:
+					if (head.hintHtml !== null) {
+						if (entry.had) head.hintHtml.set(entry.key, entry.prev);
+						else head.hintHtml.delete(entry.key);
+					}
+					break;
+				case HEAD_DEL_HINT_HTML:
+					if (entry.orderSnapshot !== undefined) {
+						head.hintHtml = new Map(entry.orderSnapshot);
+					}
+					break;
+				case HEAD_SET_XFER:
+					if (head.preloadXfer !== null) {
+						if (entry.had) head.preloadXfer.set(entry.key, entry.prev);
+						else head.preloadXfer.delete(entry.key);
+					}
+					break;
+				case HEAD_DEL_XFER:
+					(head.preloadXfer ??= new Map()).set(entry.key, entry.prev);
+					break;
+			}
+		}
+	}
+	if (!hadSheets && head.sheets !== null && head.sheets.size === 0) head.sheets = null;
+	if (!hadHintHtml && head.hintHtml !== null && head.hintHtml.size === 0) head.hintHtml = null;
+	if (!hadXfer && head.preloadXfer !== null && head.preloadXfer.size === 0) head.preloadXfer = null;
 }
 
 /** Fold order: charset, viewport, hoisted head elements, hints, grouped stylesheets. */
@@ -1590,28 +1738,54 @@ function ssrDeoptBlockChildren(children: unknown, scope: SSRScope): string {
 // Server mirror of the client's `descNeedsBlocks`: true when a descriptor subtree
 // contains a COMPONENT anywhere (so its de-opt host parent must serialize children
 // through the block-bearing `ssrChild` path rather than plain markup).
-function serverDescNeedsBlocks(v: unknown): boolean {
-	if (v == null || typeof v !== 'object') return false;
+// Bit 0: needsBlocks (1 = true, 0 = false). Bit 1: uncacheable (2 = scoped getter encountered).
+function serverDescNeedsBlocksTagged(v: unknown, cache: WeakMap<object, boolean>): number {
+	if (v == null || typeof v !== 'object') return 0;
+	const cached = cache.get(v as object);
+	if (cached !== undefined) return cached ? 1 : 0;
 	// Arrays are the ordinary descriptor-children container. Inspect their
 	// descendants before the generic iterable check below; treating every array
 	// as an opaque iterable forces pure host/text trees onto the block path and
 	// injects hydration markers inside otherwise plain <strong>/<tspan> content.
 	if (Array.isArray(v)) {
-		for (let i = 0; i < v.length; i++) if (serverDescNeedsBlocks(v[i])) return true;
-		return false;
+		let uncacheable = 0;
+		for (let i = 0; i < v.length; i++) {
+			const r = serverDescNeedsBlocksTagged(v[i], cache);
+			uncacheable |= r & 2;
+			if ((r & 1) !== 0) {
+				if (uncacheable === 0) cache.set(v, true);
+				return 1 | uncacheable;
+			}
+		}
+		if (uncacheable === 0) cache.set(v, false);
+		return uncacheable;
 	}
 	// Iterables route through the same keyed-list path as arrays. Avoid consuming
 	// a one-shot iterator merely to inspect it; the serializer materializes it
 	// exactly once when the host content is rendered.
-	if (!isElementDescriptor(v) && childrenIterator(v) !== null) return true;
+	if (!isElementDescriptor(v) && childrenIterator(v) !== null) return 1;
 	const d = v as ElementDescriptor;
 	if (d.$$kind === ELEMENT_TAG) {
 		// Fragment and Activity descriptors own reconcilable boundaries even when
 		// all of their descendants are pure hosts/text.
-		if (d.type === Fragment || d.type === Activity) return true;
-		return typeof d.type === 'function' || serverDescNeedsBlocks(d.children);
+		if (d.type === Fragment || d.type === Activity || typeof d.type === 'function') {
+			cache.set(d, true);
+			return 1;
+		}
+		const scoped = d.props != null && SCOPED_ELEMENT_PROPS.has(d.props);
+		const r = serverDescNeedsBlocksTagged(d.children, cache);
+		const uncacheable = scoped ? 2 : r & 2;
+		const needs = (r & 1) !== 0;
+		if (uncacheable === 0) cache.set(d, needs);
+		return (needs ? 1 : 0) | uncacheable;
 	}
-	return false;
+	return 0;
+}
+
+function serverDescNeedsBlocks(v: unknown): boolean {
+	if (v == null || typeof v !== 'object') return false;
+	const cache = (DESC_NEEDS_BLOCKS_CACHE ??= new WeakMap());
+	return (serverDescNeedsBlocksTagged(v, cache) & 1) !== 0;
 }
 
 // Return one complete script-data string when a host descriptor contains only
@@ -3051,9 +3225,9 @@ export function hookSlots(count: number): number {
 
 interface HookPass {
 	/** Slot → occurrence-indexed records, persisting across this body's passes. */
-	hooks: Map<ServerHookSlot, AnyHookRec[]>;
+	hooks: Map<ServerHookSlot, AnyHookRec[]> | null;
 	/** Per-pass occurrence counters (fresh each pass, like Frame.occ). */
-	occ: Map<ServerHookSlot, number>;
+	occ: Map<ServerHookSlot, number> | null;
 	/** A dispatch fired during the current pass → re-invoke the body. */
 	update: boolean;
 }
@@ -3116,10 +3290,12 @@ function hookPosition(slot: unknown): {
 	const hp = HOOK_PASS;
 	if (hp === null) return null;
 	const key = resolveHookSlot(slot);
-	const index = hp.occ.get(key) ?? 0;
-	hp.occ.set(key, index + 1);
-	let list = hp.hooks.get(key);
-	if (list === undefined) hp.hooks.set(key, (list = []));
+	const occ = (hp.occ ??= new Map());
+	const index = occ.get(key) ?? 0;
+	occ.set(key, index + 1);
+	const hooks = (hp.hooks ??= new Map());
+	let list = hooks.get(key);
+	if (list === undefined) hooks.set(key, (list = []));
 	return { hp, list, index };
 }
 
@@ -3219,15 +3395,15 @@ function captureComponentReplayState(scope: SSRScope, frame: Frame | null) {
 	return {
 		id: ID_COUNTER,
 		css,
-		cssEntries: css === null ? null : new Map(css),
+		cssLogCheckpoint: CSS_LOG !== null ? CSS_LOG.length : 0,
 		head,
 		headLength: head !== null ? head.html.length : 0,
 		headCharsetLength: head !== null ? head.charset.length : 0,
 		headViewportLength: head !== null ? head.viewport.length : 0,
-		headHints: head === null ? null : new Set(head.hints),
-		headSheets: head === null || head.sheets === null ? null : new Map(head.sheets),
-		headHintHtml: head === null || head.hintHtml === null ? null : new Map(head.hintHtml),
-		headXfer: head === null || head.preloadXfer === null ? null : new Map(head.preloadXfer),
+		headLogCheckpoint: head !== null && head.log !== null ? head.log.length : 0,
+		headHadSheets: head !== null && head.sheets !== null,
+		headHadHintHtml: head !== null && head.hintHtml !== null,
+		headHadXfer: head !== null && head.preloadXfer !== null,
 		serial,
 		serialLength: serial !== null ? serial.length : 0,
 		susp,
@@ -3237,14 +3413,21 @@ function captureComponentReplayState(scope: SSRScope, frame: Frame | null) {
 		context: scope.$$ctxValues,
 		vtTrySeq: VT_SSR_TRY_SEQ,
 		vtHasCandidates: VT_SSR_HAS_CANDIDATES,
-		vtStack: VT_SSR_STACK.map((candidate) => ({
-			candidate,
-			consumed: candidate.consumed,
-		})),
+		vtStack:
+			VT_SSR_STACK.length === 0
+				? null
+				: VT_SSR_STACK.map((candidate) => ({
+						candidate,
+						consumed: candidate.consumed,
+					})),
 		stream,
 		streamNextId: stream?.nextId ?? 0,
-		streamActiveTryKeys: stream?.activeTryKeys.slice() ?? [],
-		streamActiveOwnerKeys: stream?.activeOwnerKeys.slice() ?? [],
+		streamActiveTryKeys:
+			stream === null || stream.activeTryKeys.length === 0 ? null : stream.activeTryKeys.slice(),
+		streamActiveOwnerKeys:
+			stream === null || stream.activeOwnerKeys.length === 0
+				? null
+				: stream.activeOwnerKeys.slice(),
 		streamPassBoundaryCount: stream?.activePassBoundaryKeys?.size ?? 0,
 		asyncScope: ASYNC_SCOPE,
 		streamReplayCheckpoint: stream?.replay?.length ?? 0,
@@ -3265,36 +3448,18 @@ function rewindComponentReplayState(
 ): void {
 	ID_COUNTER = snapshot.id;
 	ASYNC_SCOPE = snapshot.asyncScope;
-	if (snapshot.css !== null && snapshot.cssEntries !== null) {
-		snapshot.css.clear();
-		for (const [hash, sheet] of snapshot.cssEntries) snapshot.css.set(hash, sheet);
-	}
-	if (snapshot.head !== null && snapshot.headHints !== null) {
+	rewindCssLog(snapshot.css, CSS_LOG, snapshot.cssLogCheckpoint);
+	if (snapshot.head !== null) {
 		snapshot.head.html = snapshot.head.html.slice(0, snapshot.headLength);
 		snapshot.head.charset = snapshot.head.charset.slice(0, snapshot.headCharsetLength);
 		snapshot.head.viewport = snapshot.head.viewport.slice(0, snapshot.headViewportLength);
-		snapshot.head.hints.clear();
-		for (const key of snapshot.headHints) snapshot.head.hints.add(key);
-		if (snapshot.headSheets === null) snapshot.head.sheets = null;
-		else {
-			// Restore INTO a live map (the snapshot map itself stays pristine so a
-			// second rewind from the same snapshot restores identically).
-			const sheets = (snapshot.head.sheets ??= new Map());
-			sheets.clear();
-			for (const [href, entry] of snapshot.headSheets) sheets.set(href, entry);
-		}
-		if (snapshot.headHintHtml === null) snapshot.head.hintHtml = null;
-		else {
-			const hintHtml = (snapshot.head.hintHtml ??= new Map());
-			hintHtml.clear();
-			for (const [k, v] of snapshot.headHintHtml) hintHtml.set(k, v);
-		}
-		if (snapshot.headXfer === null) snapshot.head.preloadXfer = null;
-		else {
-			const xfer = (snapshot.head.preloadXfer ??= new Map());
-			xfer.clear();
-			for (const [k, v] of snapshot.headXfer) xfer.set(k, v);
-		}
+		rewindHeadLog(
+			snapshot.head,
+			snapshot.headLogCheckpoint,
+			snapshot.headHadSheets,
+			snapshot.headHadHintHtml,
+			snapshot.headHadXfer,
+		);
 	}
 	if (snapshot.serial !== null) snapshot.serial.length = snapshot.serialLength;
 	if (snapshot.susp !== null) snapshot.susp.length = snapshot.suspLength;
@@ -3302,9 +3467,11 @@ function rewindComponentReplayState(
 	VT_SSR_TRY_SEQ = snapshot.vtTrySeq;
 	VT_SSR_HAS_CANDIDATES = snapshot.vtHasCandidates;
 	VT_SSR_STACK.length = 0;
-	for (const entry of snapshot.vtStack) {
-		entry.candidate.consumed = entry.consumed;
-		VT_SSR_STACK.push(entry.candidate);
+	if (snapshot.vtStack !== null) {
+		for (const entry of snapshot.vtStack) {
+			entry.candidate.consumed = entry.consumed;
+			VT_SSR_STACK.push(entry.candidate);
+		}
 	}
 	const stream = snapshot.stream;
 	if (stream !== null) {
@@ -3318,9 +3485,13 @@ function rewindComponentReplayState(
 			}
 		}
 		stream.activeTryKeys.length = 0;
-		stream.activeTryKeys.push(...snapshot.streamActiveTryKeys);
+		if (snapshot.streamActiveTryKeys !== null) {
+			stream.activeTryKeys.push(...snapshot.streamActiveTryKeys);
+		}
 		stream.activeOwnerKeys.length = 0;
-		stream.activeOwnerKeys.push(...snapshot.streamActiveOwnerKeys);
+		if (snapshot.streamActiveOwnerKeys !== null) {
+			stream.activeOwnerKeys.push(...snapshot.streamActiveOwnerKeys);
+		}
 		rewindStreamBoundaryReplay(stream, snapshot.streamReplayCheckpoint);
 	}
 	scope.$$ctxValues = snapshot.context;
@@ -3357,7 +3528,7 @@ function replayUpdatedComponentBody(
 			throw new Error(formatServerError(9));
 		}
 		hp.update = false;
-		hp.occ = new Map();
+		hp.occ = null;
 		rewindComponentReplayState(snapshot, scope, frame);
 		ACTIVE_PU_WARM_PLANS.length = warmPlanCheckpoint;
 		out = comp(props ?? {}, scope, undefined);
@@ -3372,7 +3543,7 @@ function invokeComponentBody(
 	frame: Frame | null,
 ): unknown {
 	const prevHP = HOOK_PASS;
-	const hp: HookPass = { hooks: new Map(), occ: new Map(), update: false };
+	const hp: HookPass = { hooks: null, occ: null, update: false };
 	const snapshot = captureComponentReplayState(scope, frame);
 	const warmPlanCheckpoint = ACTIVE_PU_WARM_PLANS.length;
 	HOOK_PASS = hp;
@@ -3435,7 +3606,7 @@ function renderComponentFramed(
 		// their shared loop lives behind a cold branch without charging that extra
 		// frame to normal component nesting.
 		const previousHookPass = HOOK_PASS;
-		const hookPass: HookPass = { hooks: new Map(), occ: new Map(), update: false };
+		const hookPass: HookPass = { hooks: null, occ: null, update: false };
 		const replaySnapshot = captureComponentReplayState(scope, frame);
 		const warmPlanCheckpoint = ACTIVE_PU_WARM_PLANS.length;
 		let out: unknown;
@@ -5443,7 +5614,13 @@ export function isChildrenBlock(value: unknown): boolean {
 // ---------------------------------------------------------------------------
 
 export function injectStyle(id: string, css: string): void {
-	if (CSS !== null) CSS.set(id, css);
+	if (CSS !== null) {
+		const had = CSS.has(id);
+		const prev = had ? CSS.get(id) : undefined;
+		if (had && prev === css) return;
+		(CSS_LOG ??= []).push({ key: id, had, prev });
+		CSS.set(id, css);
+	}
 }
 
 // Compiler-emitted for each hoisted `<title>`/`<meta>`/`<link>` (rendered
@@ -5827,6 +6004,8 @@ interface Ambient {
 	id: number;
 	idPrefix: string;
 	css: Map<string, string> | null;
+	cssLog: CssUndoEntry[] | null;
+	descNeedsBlocksCache: WeakMap<object, boolean> | null;
 	nonceAttr: string;
 	markers: boolean;
 	permanentStaticHydrateDepth: number;
@@ -5855,6 +6034,8 @@ function saveAmbient(): Ambient {
 		id: ID_COUNTER,
 		idPrefix: ID_PREFIX,
 		css: CSS,
+		cssLog: CSS_LOG,
+		descNeedsBlocksCache: DESC_NEEDS_BLOCKS_CACHE,
 		nonceAttr: NONCE_ATTR,
 		markers: MARKERS,
 		permanentStaticHydrateDepth: PERMANENT_STATIC_HYDRATE_DEPTH,
@@ -5884,6 +6065,8 @@ function restoreAmbient(a: Ambient): void {
 	ID_COUNTER = a.id;
 	ID_PREFIX = a.idPrefix;
 	CSS = a.css;
+	CSS_LOG = a.cssLog;
+	DESC_NEEDS_BLOCKS_CACHE = a.descNeedsBlocksCache;
 	NONCE_ATTR = a.nonceAttr;
 	MARKERS = a.markers;
 	PERMANENT_STATIC_HYDRATE_DEPTH = a.permanentStaticHydrateDepth;
@@ -5939,6 +6122,8 @@ function runFullFramedPass(
 	VT_SSR_HAS_CANDIDATES = false;
 	VT_SSR_STACK.length = 0;
 	const cssMap = (CSS = new Map<string, string>());
+	CSS_LOG = null;
+	DESC_NEEDS_BLOCKS_CACHE = null;
 	const headBuf = (HEAD = {
 		html: '',
 		charset: '',
@@ -5947,6 +6132,7 @@ function runFullFramedPass(
 		sheets: null,
 		hintHtml: null,
 		preloadXfer: null,
+		log: null,
 		rootSuffix: markers ? headOwnershipSuffix(identifierPrefix) : '',
 	} as HeadBuffer);
 	FALLBACK_HOIST_DEPTH = 0;
@@ -6043,6 +6229,8 @@ function runDiscoveryRound(
 	VT_SSR_HAS_CANDIDATES = false;
 	VT_SSR_STACK.length = 0;
 	CSS = new Map();
+	CSS_LOG = null;
+	DESC_NEEDS_BLOCKS_CACHE = null;
 	HEAD = {
 		html: '',
 		charset: '',
@@ -6051,6 +6239,7 @@ function runDiscoveryRound(
 		sheets: null,
 		hintHtml: null,
 		preloadXfer: null,
+		log: null,
 		rootSuffix: headOwnershipSuffix(identifierPrefix),
 	};
 	FALLBACK_HOIST_DEPTH = 0;
@@ -6788,8 +6977,8 @@ interface StreamBoundary {
 
 interface StreamState {
 	boundaries: Map<string, StreamBoundary>;
-	/** Conservative index of registered boundary owners; stale entries only cost a scan. */
-	boundaryOwnerKeys: Set<string>;
+	/** Conservative owner → descendant boundary keys index for O(K) nested pruning. */
+	ownerDescendants: Map<string, Set<string>>;
 	nextId: number;
 	token: string;
 	/** Boundary positions reached by the active full-tree pass, when tracked. */
@@ -6841,6 +7030,9 @@ function rewindStreamBoundaryReplay(stream: StreamState, checkpoint: number): vo
 			boundary.errorFlushed = value.errorFlushed;
 			if (!stream.boundaries.has(saved.key)) restoredDeletion = true;
 			stream.boundaries.set(saved.key, boundary);
+			if (boundary.owners.length !== 0) {
+				recordStreamBoundaryOwners(stream, saved.key, boundary.owners);
+			}
 		}
 	}
 	if (restoredDeletion) {
@@ -6852,8 +7044,13 @@ function rewindStreamBoundaryReplay(stream: StreamState, checkpoint: number): vo
 	}
 }
 
-function recordStreamBoundaryOwners(stream: StreamState, owners: string[]): void {
-	for (const owner of owners) stream.boundaryOwnerKeys.add(owner);
+function recordStreamBoundaryOwners(stream: StreamState, childKey: string, owners: string[]): void {
+	for (let i = 0; i < owners.length; i++) {
+		const owner = owners[i];
+		let set = stream.ownerDescendants.get(owner);
+		if (set === undefined) stream.ownerDescendants.set(owner, (set = new Set()));
+		set.add(childKey);
+	}
 }
 
 // Every boundary id includes a render-unique token. The counter proves
@@ -6896,28 +7093,51 @@ function pruneUnrepresentedStreamDescendants(
 	ownerKey: string,
 	ownerHtml: string,
 ): void {
-	// Independent siblings are the common case. Without this guard every
-	// completed sibling scans every other registered sibling in the wave.
-	if (!stream.boundaryOwnerKeys.has(ownerKey)) return;
-	let removed = true;
-	while (removed) {
-		removed = false;
-		for (const [childKey, child] of stream.boundaries) {
-			if (childKey === ownerKey) continue;
-			let nearestOwner: string | null = null;
-			for (let i = child.owners.length - 1; i >= 0; i--) {
-				const candidate = child.owners[i];
-				if (candidate === ownerKey || stream.boundaries.has(candidate)) {
-					nearestOwner = candidate;
-					break;
-				}
-			}
-			if (nearestOwner !== ownerKey) continue;
-			if (ownerHtml.includes(STREAM_BOUNDARY_ATTR + '="' + child.id + '"')) continue;
-			recordStreamBoundaryMutation(stream, childKey);
-			stream.boundaries.delete(childKey);
-			removed = true;
+	// Independent siblings are the common case. Only examine boundaries that were
+	// registered under `ownerKey`, and scan `ownerHtml` at most once for present IDs.
+	const candidates = stream.ownerDescendants.get(ownerKey);
+	if (candidates === undefined || candidates.size === 0) return;
+
+	const needle = STREAM_BOUNDARY_ATTR + '="';
+	let presentIds: Set<string> | null = null;
+	let pos = ownerHtml.indexOf(needle);
+	while (pos !== -1) {
+		const idStart = pos + needle.length;
+		const idEnd = ownerHtml.indexOf('"', idStart);
+		if (idEnd === -1) break;
+		(presentIds ??= new Set()).add(ownerHtml.slice(idStart, idEnd));
+		pos = ownerHtml.indexOf(needle, idEnd + 1);
+	}
+
+	const prunedQueue: string[] = [];
+	const tryPrune = (childKey: string): void => {
+		if (childKey === ownerKey) return;
+		const child = stream.boundaries.get(childKey);
+		if (child === undefined) {
+			candidates.delete(childKey);
+			return;
 		}
+		let nearestOwner: string | null = null;
+		for (let i = child.owners.length - 1; i >= 0; i--) {
+			const candidate = child.owners[i];
+			if (candidate === ownerKey || stream.boundaries.has(candidate)) {
+				nearestOwner = candidate;
+				break;
+			}
+		}
+		if (nearestOwner !== ownerKey) return;
+		if (presentIds !== null && presentIds.has(child.id)) return;
+		recordStreamBoundaryMutation(stream, childKey);
+		stream.boundaries.delete(childKey);
+		candidates.delete(childKey);
+		prunedQueue.push(childKey);
+	};
+
+	for (const childKey of candidates) tryPrune(childKey);
+	for (let i = 0; i < prunedQueue.length; i++) {
+		const nested = stream.ownerDescendants.get(prunedQueue[i]);
+		if (nested === undefined) continue;
+		for (const descKey of nested) tryPrune(descKey);
 	}
 }
 
@@ -6993,7 +7213,7 @@ export function ssrTry(
 		entry = stream.boundaries.get(key);
 		if (entry !== undefined) {
 			recordStreamBoundaryMutation(stream, key);
-			if (ownerKeys.length !== 0) recordStreamBoundaryOwners(stream, ownerKeys);
+			if (ownerKeys.length !== 0) recordStreamBoundaryOwners(stream, key, ownerKeys);
 			entry.namespace = namespace;
 		}
 		if (entry !== undefined && entry.state === 'pending') {
@@ -7090,22 +7310,24 @@ export function ssrTry(
 			const deferredStart = DEFERRED?.length ?? 0;
 			const serialStart = SERIAL?.length ?? 0;
 			const css = CSS;
-			const cssSnapshot = css === null ? null : new Map(css);
+			const cssLogCheckpoint = CSS_LOG !== null ? CSS_LOG.length : 0;
 			const head = HEAD;
 			const headHtml = head?.html;
 			const headCharset = head?.charset;
 			const headViewport = head?.viewport;
-			const headHints = head === null ? null : new Set(head.hints);
-			const headSheets = head === null || head.sheets === null ? null : new Map(head.sheets);
-			const headHintHtml = head === null || head.hintHtml === null ? null : new Map(head.hintHtml);
-			const headXfer =
-				head === null || head.preloadXfer === null ? null : new Map(head.preloadXfer);
+			const headLogCheckpoint = head !== null && head.log !== null ? head.log.length : 0;
+			const headHadSheets = head !== null && head.sheets !== null;
+			const headHadHintHtml = head !== null && head.hintHtml !== null;
+			const headHadXfer = head !== null && head.preloadXfer !== null;
 			const vtTrySeq = VT_SSR_TRY_SEQ;
 			const vtHasCandidates = VT_SSR_HAS_CANDIDATES;
-			const vtStack = VT_SSR_STACK.map((candidate) => ({
-				candidate,
-				consumed: candidate.consumed,
-			}));
+			const vtStack =
+				VT_SSR_STACK.length === 0
+					? null
+					: VT_SSR_STACK.map((candidate) => ({
+							candidate,
+							consumed: candidate.consumed,
+						}));
 			try {
 				fallback = withStream(null, renderFallback);
 			} catch (error) {
@@ -7120,41 +7342,21 @@ export function ssrTry(
 				if (SUSPENDED !== null) SUSPENDED.length = suspendedStart;
 				if (DEFERRED !== null) DEFERRED.length = deferredStart;
 				if (SERIAL !== null) SERIAL.length = serialStart;
-				if (css !== null && cssSnapshot !== null) {
-					css.clear();
-					for (const [hash, sheet] of cssSnapshot) css.set(hash, sheet);
-				}
-				if (head !== null && headHints !== null) {
+				rewindCssLog(css, CSS_LOG, cssLogCheckpoint);
+				if (head !== null) {
 					head.html = headHtml!;
 					head.charset = headCharset!;
 					head.viewport = headViewport!;
-					head.hints.clear();
-					for (const hint of headHints) head.hints.add(hint);
-					if (headSheets === null) head.sheets = null;
-					else {
-						const sheets = (head.sheets ??= new Map());
-						sheets.clear();
-						for (const [href, entry] of headSheets) sheets.set(href, entry);
-					}
-					if (headHintHtml === null) head.hintHtml = null;
-					else {
-						const hintHtml = (head.hintHtml ??= new Map());
-						hintHtml.clear();
-						for (const [k, v] of headHintHtml) hintHtml.set(k, v);
-					}
-					if (headXfer === null) head.preloadXfer = null;
-					else {
-						const xfer = (head.preloadXfer ??= new Map());
-						xfer.clear();
-						for (const [k, v] of headXfer) xfer.set(k, v);
-					}
+					rewindHeadLog(head, headLogCheckpoint, headHadSheets, headHadHintHtml, headHadXfer);
 				}
 				VT_SSR_TRY_SEQ = vtTrySeq;
 				VT_SSR_HAS_CANDIDATES = vtHasCandidates;
 				VT_SSR_STACK.length = 0;
-				for (const snapshot of vtStack) {
-					snapshot.candidate.consumed = snapshot.consumed;
-					VT_SSR_STACK.push(snapshot.candidate);
+				if (vtStack !== null) {
+					for (const snapshot of vtStack) {
+						snapshot.candidate.consumed = snapshot.consumed;
+						VT_SSR_STACK.push(snapshot.candidate);
+					}
 				}
 			}
 		} else {
@@ -7225,7 +7427,7 @@ export function ssrTry(
 						};
 						recordStreamBoundaryMutation(stream, key);
 						stream.boundaries.set(key, entry);
-						if (ownerKeys.length !== 0) recordStreamBoundaryOwners(stream, ownerKeys);
+						if (ownerKeys.length !== 0) recordStreamBoundaryOwners(stream, key, ownerKeys);
 						enterBoundaryIds(pendingIdOffset);
 					} else {
 						ID_COUNTER = entry.pendingIdOffset;
@@ -7290,7 +7492,7 @@ export function ssrTry(
 					};
 					recordStreamBoundaryMutation(stream, key);
 					stream.boundaries.set(key, entry);
-					if (ownerKeys.length !== 0) recordStreamBoundaryOwners(stream, ownerKeys);
+					if (ownerKeys.length !== 0) recordStreamBoundaryOwners(stream, key, ownerKeys);
 					enterBoundaryIds(pendingIdOffset);
 				} else if (entry.state === 'pending') {
 					entry.state = 'errored';
@@ -7631,7 +7833,7 @@ async function runStream(
 	const resolved: ResolvedMap = newResolvedMap();
 	const stream: StreamState = {
 		boundaries: new Map(),
-		boundaryOwnerKeys: new Set(),
+		ownerDescendants: new Map(),
 		nextId: 0,
 		token: createStreamToken(),
 		activePassBoundaryKeys: null,
@@ -8547,8 +8749,8 @@ export function renderToReadableStream(
 function emitHeadHint(key: string, html: string): void {
 	if (HEAD === null) return;
 	if (HEAD.hints.has(key)) return;
-	HEAD.hints.add(key);
-	(HEAD.hintHtml ??= new Map()).set(key, html);
+	headAddHint(HEAD, key);
+	headSetHintHtml(HEAD, key, html);
 }
 
 /** The option keys React recognizes on resource hints; everything else drops. */
@@ -8641,7 +8843,7 @@ export function preload(href: string, options: { as: string } & Record<string, u
 				const v = (options as any)[k];
 				if (v != null) (subset ??= {})[k] = v;
 			}
-			if (subset !== null) (HEAD.preloadXfer ??= new Map()).set(as + ':' + value, subset);
+			if (subset !== null) headSetPreloadXfer(HEAD, as + ':' + value, subset);
 		}
 	}
 	const imageSrcSet = as === 'image' ? options.imageSrcSet : undefined;
@@ -8684,12 +8886,12 @@ export function preinit(href: string, options: { as: string } & Record<string, u
 		const xfer = HEAD.preloadXfer?.get(as + ':' + value);
 		if (xfer !== undefined) {
 			seeded = xfer;
-			HEAD.preloadXfer!.delete(as + ':' + value);
+			headDeletePreloadXfer(HEAD, as + ':' + value);
 		}
 		// Coalesce the now-redundant preload out of the fold (React folds
 		// preload → initialized resource on the server).
-		HEAD.hintHtml?.delete('preload:' + as + ':' + value);
-		HEAD.hints.delete('preload:' + as + ':' + value);
+		headDeleteHintHtml(HEAD, 'preload:' + as + ':' + value);
+		headDeleteHint(HEAD, 'preload:' + as + ':' + value);
 	}
 	if (as === 'style') {
 		ssrStylesheetResource({
@@ -8798,7 +9000,7 @@ export function ssrStylesheetResource(
 	if (typeof href !== 'string' || href === '') return '';
 	const key = 'sheet:' + href;
 	if (HEAD.hints.has(key)) return '';
-	HEAD.hints.add(key);
+	headAddHint(HEAD, key);
 	const precedence = attrs.precedence == null ? '' : String(attrs.precedence);
 	const tag =
 		'<link rel="stylesheet" href="' +
@@ -8808,8 +9010,7 @@ export function ssrStylesheetResource(
 		'"' +
 		resourceAttrs(attrs, 'link') +
 		'>';
-	const sheets = (HEAD.sheets ??= new Map());
-	sheets.set(href, { precedence, html: tag });
+	headSetSheet(HEAD, href, { precedence, html: tag });
 	return '';
 }
 
@@ -8856,9 +9057,9 @@ export function ssrStyleResource(
 					'Inline styles cannot consume a stylesheet preload; remove the preload or use a stylesheet link.',
 			);
 		}
-		HEAD.hints.add('dev-inline-style:' + href);
+		headAddHint(HEAD, 'dev-inline-style:' + href);
 	}
-	HEAD.hints.add(key);
+	headAddHint(HEAD, key);
 	const precedence = attrs.precedence == null ? '' : String(attrs.precedence);
 	const tag =
 		'<style data-precedence="' +
@@ -8870,8 +9071,7 @@ export function ssrStyleResource(
 		'>' +
 		css +
 		'</style>';
-	const sheets = (HEAD.sheets ??= new Map());
-	sheets.set(href, { precedence, html: tag });
+	headSetSheet(HEAD, href, { precedence, html: tag });
 	return '';
 }
 
@@ -8883,7 +9083,7 @@ export function ssrScriptResource(attrs: Record<string, unknown> | null): string
 	const key = 'script:' + src;
 	// One executable per src per pass, across the classic and module forms.
 	if (HEAD.hints.has(key) || HEAD.hints.has('module:' + src)) return '';
-	HEAD.hints.add(key);
+	headAddHint(HEAD, key);
 	HEAD.html +=
 		'<script src="' +
 		escapeAttr(sanitizeURL(src)) +

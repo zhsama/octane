@@ -803,4 +803,42 @@ describe('SSR stream state regressions', () => {
 		container.remove();
 		resetStreamRuntimeGlobals();
 	});
+
+	it('rewinds head resource hints, coalesced preinit order, and scoped styles on render-phase retry', () => {
+		const { renderToString, preload, preinit, createElement, useState } = ServerRuntime;
+		const RETRY_SLOT = Symbol('ssr.retry.head');
+		function RetryingChild() {
+			const [settled, setSettled] = useState(false, RETRY_SLOT);
+			if (!settled) {
+				// Coalesce an earlier outer preload and add a discarded hint + sheet during the aborted pass.
+				preinit('/early.css', { as: 'style', precedence: 'default' });
+				preload('/discarded.png', { as: 'image' });
+				setSettled(true);
+				return createElement('span', null, 'aborted');
+			}
+			preload('/final.png', { as: 'image' });
+			return createElement('span', null, 'converged');
+		}
+		function Page() {
+			preload('/early.css', { as: 'style' });
+			preload('/keep-order.png', { as: 'image' });
+			return createElement(
+				'html',
+				null,
+				createElement('head', null),
+				createElement('body', null, createElement(RetryingChild, null)),
+			);
+		}
+		const { html } = renderToString(Page as any);
+		expect(html).toContain('converged');
+		expect(html).not.toContain('aborted');
+		expect(html).not.toContain('/discarded.png');
+		expect(html).not.toContain('rel="stylesheet" href="/early.css"');
+		const earlyPos = html.indexOf('href="/early.css"');
+		const keepPos = html.indexOf('href="/keep-order.png"');
+		const finalPos = html.indexOf('href="/final.png"');
+		expect(earlyPos).toBeGreaterThan(-1);
+		expect(keepPos).toBeGreaterThan(earlyPos);
+		expect(finalPos).toBeGreaterThan(keepPos);
+	});
 });
